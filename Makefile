@@ -34,7 +34,7 @@ asan: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 asan: clean all
 
 run: all
-	./$(TARGET) "a*b" tests/fixtures/sample.txt
+	./$(TARGET) "a*b" "aaab"
 
 clean:
 	rm -f $(OBJ) $(TARGET) $(TEST_BIN)

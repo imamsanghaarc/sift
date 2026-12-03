@@ -1,5 +1,7 @@
 /* Table-driven tests. Grows as phases are added. */
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "regex.h"
 
@@ -15,6 +17,15 @@ typedef struct {
     const char *pattern;
     int         expected;   /* 1 = valid, 0 = malformed */
 } ValidCase;
+
+typedef struct {
+    const char *pattern;
+    const char *tree;
+} TreeCase;
+
+typedef struct {
+    const char *pattern;
+} BadPattern;
 
 static void run_cases(const Case *cases, size_t n, const char *phase)
 {
@@ -44,6 +55,103 @@ static void run_valid_cases(const ValidCase *cases, size_t n, const char *phase)
                    phase, cases[i].pattern, cases[i].expected, got, err);
             failures++;
         }
+    }
+}
+
+static void run_tree_cases(const TreeCase *cases, size_t n, const char *phase)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        char  err[256];
+        Regex *re = regex_compile(cases[i].pattern, err, sizeof err);
+
+        if (re == NULL) {
+            printf("FAIL [%s]: compile /%s/ failed: %s\n",
+                   phase, cases[i].pattern, err);
+            failures++;
+            continue;
+        }
+
+        {
+            char *got = ast_to_string(regex_root(re));
+
+            if (got == NULL || strcmp(got, cases[i].tree) != 0) {
+                printf("FAIL [%s]: tree for /%s/\n"
+                       "--- expected ---\n%s--- got ---\n%s\n",
+                       phase, cases[i].pattern, cases[i].tree,
+                       got != NULL ? got : "(null)");
+                failures++;
+            }
+            free(got);
+        }
+
+        regex_free(re);
+    }
+}
+
+static void run_bad_patterns(const BadPattern *cases, size_t n,
+                             const char *phase)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        char  err[256];
+        Regex *re;
+
+        err[0] = '\0';
+        re = regex_compile(cases[i].pattern, err, sizeof err);
+
+        if (re != NULL) {
+            printf("FAIL [%s]: /%s/ was accepted but should be rejected\n",
+                   phase, cases[i].pattern);
+            failures++;
+            regex_free(re);
+        } else if (err[0] == '\0') {
+            printf("FAIL [%s]: /%s/ rejected with an empty message\n",
+                   phase, cases[i].pattern);
+            failures++;
+        }
+    }
+}
+
+static void run_depth_tests(void)
+{
+    char  pattern[602];
+    int   i;
+    int   d = 0;
+    char  err[256];
+    Regex *re;
+
+    /* 100 levels: must succeed. */
+    for (i = 0; i < 100; i++) pattern[d++] = '(';
+    pattern[d++] = 'a';
+    for (i = 0; i < 100; i++) pattern[d++] = ')';
+    pattern[d] = '\0';
+
+    re = regex_compile(pattern, err, sizeof err);
+    if (re == NULL) {
+        printf("FAIL [Phase 4 depth]: 100 levels rejected: %s\n", err);
+        failures++;
+    } else {
+        regex_free(re);
+    }
+
+    /* 250 levels: over MAX_DEPTH, must be rejected cleanly. */
+    d = 0;
+    for (i = 0; i < 250; i++) pattern[d++] = '(';
+    pattern[d++] = 'a';
+    for (i = 0; i < 250; i++) pattern[d++] = ')';
+    pattern[d] = '\0';
+
+    re = regex_compile(pattern, err, sizeof err);
+    if (re != NULL) {
+        printf("FAIL [Phase 4 depth]: 250 levels was accepted\n");
+        failures++;
+        regex_free(re);
+    } else if (strstr(err, "deep") == NULL) {
+        printf("FAIL [Phase 4 depth]: wrong message: %s\n", err);
+        failures++;
     }
 }
 
@@ -216,10 +324,48 @@ int main(void)
         { "a?*",     0 },   /* consecutive quantifiers   */
     };
 
+    static const TreeCase trees[] = {
+        { "",        "EMPTY\n" },
+        { "ab",      "CAT\n  CHAR a\n  CHAR b\n" },
+        { "abc",     "CAT\n  CHAR a\n  CAT\n    CHAR b\n    CHAR c\n" },
+        { "ab|c",    "ALT\n  CAT\n    CHAR a\n    CHAR b\n  CHAR c\n" },
+        { "a(b|c)d", "CAT\n  CHAR a\n  CAT\n    ALT\n      CHAR b\n"
+                     "      CHAR c\n    CHAR d\n" },
+        { "(ab)*",   "STAR\n  CAT\n    CHAR a\n    CHAR b\n" },
+        { "[a-z]+",  "PLUS\n  CLASS\n" },
+        { "^a$",     "CAT\n  BOL\n  CAT\n    CHAR a\n    EOL\n" },
+        { ".",       "ANY\n" },
+        { "a?",      "OPT\n  CHAR a\n" },
+        { "a*",      "STAR\n  CHAR a\n" },
+        { "(a|b)*c", "CAT\n  STAR\n    ALT\n      CHAR a\n      CHAR b\n"
+                     "  CHAR c\n" },
+        { "\\d",     "CLASS\n" },
+        { "\\.",     "CHAR .\n" },
+        { "a**",     "STAR\n  STAR\n    CHAR a\n" },   /* stacking accepted */
+        { "()",      "EMPTY\n" },
+        { "|",       "EMPTY\n" },
+    };
+
+    static const BadPattern bad[] = {
+        { "(" },
+        { "((a)" },
+        { "[abc" },
+        { "[^]" },
+        { "a\\" },
+        { ")" },
+        { "a)b" },
+        { "*a" },
+        { "+a" },
+        { "?a" },
+    };
+
     run_cases(phase1, sizeof phase1 / sizeof phase1[0], "Phase 1");
     run_cases(phase2, sizeof phase2 / sizeof phase2[0], "Phase 2");
     run_cases(phase3, sizeof phase3 / sizeof phase3[0], "Phase 3");
     run_valid_cases(valid, sizeof valid / sizeof valid[0], "Phase 3 validation");
+    run_tree_cases(trees, sizeof trees / sizeof trees[0], "Phase 4");
+    run_bad_patterns(bad, sizeof bad / sizeof bad[0], "Phase 4");
+    run_depth_tests();
 
     printf("%s (%d failures)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;

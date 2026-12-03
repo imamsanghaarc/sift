@@ -9,7 +9,7 @@ Description  : A regular-expression engine and grep-like CLI written from
 Repository   : https://github.com/imamsanghaarc/sift  (private)
 Project plan : plan.md
 Log created  : 2026-12-03 12:55:06 +05:00
-Last updated : 2026-12-03 13:15:33 +05:00  (Phase 4 commit)
+Last updated : 2026-12-03 13:46:32 +05:00  (Phase 5 commit)
 Platform     : Windows (win32)
 Toolchain    : gcc 16.2.0 (MSYS2 UCRT64), gdb, git, Python 3.14
 
@@ -23,12 +23,14 @@ Phase  Status     Commit    Timestamp (commit)         Scope
 2      DONE       bb73c1e   2026-12-03 12:57:21 +05    Quantifiers + escapes: + ? \
 3      DONE       f4eb7e2   2026-12-03 13:07:17 +05    Character classes
 4      DONE       9492404   2026-12-03 13:15:33 +05    Parser + AST
-5      NEXT       -         -                          Full AST matcher
+5      DONE       7d1151a   2026-12-03 13:46:32 +05    Full AST matcher
+6      NEXT       -         -                          sift CLI (grep clone)
 
 Elapsed Phase 0 -> Phase 1 commit: 1h 32m 23s
 Elapsed Phase 1 -> Phase 2 commit:     7m 58s
 Elapsed Phase 2 -> Phase 3 commit:     9m 56s
 Elapsed Phase 3 -> Phase 4 commit:     8m 16s
+Elapsed Phase 4 -> Phase 5 commit:    30m 59s
 History: all commits are on branch `main`, pushed to `origin`.
 
 --------------------------------------------------------------------------------
@@ -443,8 +445,9 @@ CAPABILITIES AFTER THIS PHASE
 KNOWN LIMITS (BY DESIGN)
   - The AST is not yet used for matching. `sift PATTERN TEXT` still calls
     the Phase 1-3 matcher; Phase 5 replaces it with an AST walk.
-  - Empty branches collapse (a| behaves like a) because a NULL operand means
-    "empty" and node_alt(NULL, x) returns x, per the plan.
+  - Empty branches were initially collapsed in Phase 4 (a| behaved like a);
+    Phase 5 fixed this: parse_alternation now materializes an explicit EMPTY
+    node so 'a|', '|a' and '|' match the empty string.
   - '^' and '$' parse as BOL/EOL atoms everywhere (they become zero-width
     assertions in Phase 5).
   - No backreferences or lookaround (not planned for v1).
@@ -455,7 +458,134 @@ GIT
   Commit  : 9492404
 
 --------------------------------------------------------------------------------
- CUMULATIVE FILE INVENTORY (after Phase 4)
+ PHASE 5 — ALTERNATION, GROUPS, AND THE FULL MATCHER
+--------------------------------------------------------------------------------
+Status        : DONE
+Commit        : 7d1151a
+Commit time   : 2026-12-03 13:46:32 +05:00
+Commit message: "Phase 5: AST matcher with alternation and groups"
+
+GOAL
+  Walk the Phase 4 AST and return every possible match end position, so
+  greedy backtracking is correct without per-quantifier special cases.
+  Implement leftmost-longest search and make every zero-width loop
+  terminate. Switch the CLI from the old pointer matcher to the AST matcher.
+
+WHAT WAS DONE
+  1. include/regex.h — added the Phase 5 public API:
+       regex_search      match anywhere in a line
+       regex_find        leftmost-longest match span [start, end)
+       regex_find_from   same, but continue searching from an offset
+       regex_match_at    longest match starting exactly at text
+  2. src/search.c (new) — the AST matcher:
+       - PosSet (pos, next) with ps_add, ps_has, ps_free, ps_union
+       - match_node for N_CHAR, N_ANY, N_BOL, N_EOL, N_CLASS, N_ALT,
+         N_CAT, N_STAR, N_PLUS, N_OPT, N_EMPTY
+       - match_star expands a frontier and records reachable positions
+       - pick_longest implements the greedy "longest" half
+       - find_core scans start positions left-to-right for "leftmost"
+       - zero-width guard: each position is expanded at most once, so
+         (a*)* and (a*)+ terminate
+  3. src/sift.c — the CLI now compiles once and searches through the AST:
+       sift PATTERN TEXT      -> "match" / "no match", exit 0 / 1
+       sift -o PATTERN TEXT   -> print each matched slice, one per line
+       sift --ast PATTERN     -> print the compiled tree
+     Exit status: 0 match, 1 no match, 2 usage/pattern error.
+  4. src/parse.c — fixed empty alternation branches discovered by
+     differential fuzzing. parse_alternation now materializes an explicit
+     EMPTY node for a NULL operand, so 'a|', '|a', '|', 'a||b' and
+     '(a|)b' match the empty string as the plan requires. Before this fix
+     node_alt(a, NULL) collapsed to a and the empty branch was lost.
+  5. build.bat — compiles src/search.c.
+  6. tests/test_regex.c — added:
+       - Phase 5 match table (Appendix C + groups/anchors/classes)
+       - find-span table (regex_find positions, greedy/longest)
+       - regex_match_at table
+       - empty-alternation match and span cases
+       - updated Phase 4 tree expectation for '|'
+     Total: 246 table entries + 2 nesting-depth checks = 248 checks.
+
+FILES CREATED
+  src/search.c                   PosSet matcher + leftmost-longest search
+
+FILES MODIFIED
+  include/regex.h                Phase 5 API declarations
+  src/parse.c                    Preserve empty alternation branches
+  src/sift.c                     AST matcher + -o mode
+  build.bat                      Compiles src/search.c
+  tests/test_regex.c             Phase 5 tables + empty-branch tests
+  phases.txt                     This report
+
+VERIFICATION
+  Build    : make clean && make -> no warnings
+             -Wall -Wextra -Wpedantic
+  Tests    : make test          -> OK (0 failures), 248 checks
+  Fallback : build.bat          -> Built sift.exe
+  Static   : gcc -fanalyzer on ast.c, matcher.c, parse.c, search.c and the
+             tests -> clean.
+
+  Done-when checklist (all pass):
+    sift "(ab|cd)*e" "abcdabe"      -> match
+    sift "a|b|c" "zzb"              -> match
+    sift -o "[0-9]+" "abc123def456" -> 123 and 456
+    sift "^(foo|bar)$" "foo"        -> match
+    sift "^(foo|bar)$" "xfoo"       -> no match
+    sift "(a*)*" <40 a's>           -> match, terminates
+    sift -o "a*" "bbb"              -> no output, exit 1 (zero-length skipped)
+    sift -o "x*" "axbxc"            -> x, x (no infinite loop)
+
+  Differential fuzz vs Python re.search (match / no-match):
+    - broad run:    34,685 generated pattern/text cases -> 0 mismatches
+    - bounded run: 200,000 generated pattern/text cases -> 0 mismatches
+      Bounded mode refuses to quantify a group that already contains a
+      quantifier (no (a*)*, (a+)+, ...), caps quantifiers at 3 per pattern,
+      caps subjects at 12 bytes, and processes 20k-case chunks with a 60s
+      per-chunk timeout plus a 240s overall budget. It finished in 32.4s.
+      This bound exists because the Phase 5 set matcher is exponential on
+      some nested-quantifier patterns; Phase 8 replaces it with an NFA.
+    - An unbounded 150k run was stopped after ~17 minutes of CPU for that
+      reason; it produced no result and is not counted above.
+
+  Differential fuzz vs Python re.search (match spans, regex_find):
+    38,048 generated cases (alternation excluded, where POSIX
+    leftmost-longest and Python leftmost-first legitimately differ)
+    -> 0 mismatches.
+
+  Parser crash/hang fuzz (after the empty-branch change):
+    500,000 random patterns -> accepted 80,451, rejected 419,549,
+    no crash, no hang.
+
+  Leak check (ASan/valgrind unavailable in this MinGW environment):
+    Built a temporary Windows-heap allocation tracker (HeapAlloc wrapper)
+    and compiled every project source with malloc/calloc/realloc/free
+    redirected through it.
+      - full test suite:        0 outstanding allocations
+      - 500,000 parser fuzz:    0 outstanding allocations
+    This covers every compile/match/free path exercised by the suite and
+    parser corpus. Full sanitizer tooling remains Phase 7.
+
+CAPABILITIES AFTER THIS PHASE
+  Full v1 matching: literals, '.', '^', '$', character classes and
+  shorthand escapes, groups, alternation, '*', '+', '?', quantifier
+  stacking. Greedy leftmost-longest semantics. '-o' extraction with a
+  safe zero-length loop. Every returned PosSet is owned and freed.
+
+KNOWN LIMITS (BY DESIGN)
+  - The set-based matcher can be exponential on pathological nested
+    quantifiers; it is correct but not linear-time. Phase 8 fixes this.
+  - Greedy only; no lazy quantifiers (a*? is not part of v1).
+  - No backreferences, lookaround, or capturing groups.
+  - '^' and '$' are zero-width line assertions anywhere in a pattern;
+    escape them (\^, \$) for literal characters.
+  - Empty alternation branches now match empty, consistent with grep/POSIX.
+  - ASan/UBSan are not installed with this MinGW toolchain.
+
+GIT
+  Branch  : main
+  Commit  : 7d1151a
+
+--------------------------------------------------------------------------------
+ CUMULATIVE FILE INVENTORY (after Phase 5)
 --------------------------------------------------------------------------------
   .gitignore                     present
   Makefile                       present
@@ -466,6 +596,7 @@ GIT
   src/ast.c                      present
   src/matcher.c                  present
   src/parse.c                    present
+  src/search.c                   present
   src/sift.c                     present
   tests/test_regex.c             present
   tests/fixtures/sample.txt      present
@@ -481,13 +612,13 @@ GIT
   f4eb7e2  2026-12-03 13:07:17 +05  Phase 3: character classes
   4927b9e  2026-12-03 13:08:05 +05  docs: update phases.txt for Phase 3
   9492404  2026-12-03 13:15:33 +05  Phase 4: parser and AST
+  7d1151a  2026-12-03 13:46:32 +05  Phase 5: AST matcher with alternation and groups
 
 --------------------------------------------------------------------------------
  NEXT
 --------------------------------------------------------------------------------
-  Phase 5 — Alternation, groups, and the full matcher: walk the AST,
-  return all possible end positions (PosSet), implement leftmost-longest
-  matching with zero-width loop protection, and switch the CLI from the
-  old pointer matcher to regex_search.
-  Reference: plan.md, "Phase 5 — Alternation, groups, and the full matcher".
+  Phase 6 — The sift command-line tool: read files line by line with a
+  growing reader, add -i, -v, -c, -n, -l, -o, -r and --color, handle CRLF,
+  compile the pattern once, and wire in the project's test fixture.
+  Reference: plan.md, "Phase 6 — The `sift` command-line tool".
 ================================================================================

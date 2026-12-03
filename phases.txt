@@ -9,6 +9,7 @@ Description  : A regular-expression engine and grep-like CLI written from
 Repository   : https://github.com/imamsanghaarc/sift  (private)
 Project plan : plan.md
 Log created  : 2026-12-03 12:55:06 +05:00
+Last updated : 2026-12-03 12:57:21 +05:00  (Phase 2 commit)
 Platform     : Windows (win32)
 Toolchain    : gcc 16.2.0 (MSYS2 UCRT64), gdb, git, Python 3.14
 
@@ -19,10 +20,11 @@ Phase  Status     Commit    Timestamp (commit)         Scope
 -----  ---------  --------  -------------------------  ----------------------------
 0      DONE       197ebf3   2026-12-03 11:17:00 +05    Foundation: repo + build
 1      DONE       e1467be   2026-12-03 12:49:23 +05    Core matcher: . * ^ $
-2      IN PROGRESS -       2026-12-03 12:55:06 +05    Quantifiers + escapes: + ? \
+2      DONE       bb73c1e   2026-12-03 12:57:21 +05    Quantifiers + escapes: + ? \
 
 Elapsed Phase 0 -> Phase 1 commit: 1h 32m 23s
-History: both commits are on branch `main`, pushed to `origin`.
+Elapsed Phase 1 -> Phase 2 commit:     7m 58s
+History: all commits are on branch `main`, pushed to `origin`.
 
 --------------------------------------------------------------------------------
  PHASE 0 — FOUNDATION
@@ -158,7 +160,77 @@ GIT
   Pushed  : 197ebf3..e1467be
 
 --------------------------------------------------------------------------------
- CUMULATIVE FILE INVENTORY (after Phase 1)
+ PHASE 2 — QUANTIFIERS AND ESCAPES
+--------------------------------------------------------------------------------
+Status        : DONE
+Commit        : bb73c1e
+Commit time   : 2026-12-03 12:57:21 +05:00
+Commit message: "Phase 2: quantifiers and escapes"
+
+GOAL
+  Add '+', '?' and '\' escapes to the warm-up matcher, keeping the same
+  pointer-based design.
+
+WHAT WAS DONE
+  1. Reworked src/matcher.c around a single atom predicate:
+       atom_matches(pat, c, literal)
+     It treats '.' as a wildcard normally, but as a literal dot when the
+     character came from an escape.
+  2. Generalized the repetition helpers to take a `literal` flag:
+       matchstar(pat, literal, rest, text)  -> pat*
+       matchplus(pat, literal, rest, text)  -> pat+
+       matchopt (pat, literal, rest, text)  -> pat?
+  3. Added escape handling in matchhere():
+       - \x matches the literal character x
+       - a quantifier after an escaped atom applies to that literal atom,
+         e.g. \*+ means one-or-more literal asterisks
+  4. Expanded tests/test_regex.c with 21 Phase 2 cases covering +, ?, escaped
+     metacharacters, and escaped atoms followed by quantifiers.
+  5. Built with -Wall -Wextra -Wpedantic and verified manually.
+
+FILES CREATED
+  (none)
+
+FILES MODIFIED
+  src/matcher.c                  Added +, ?, escapes; generalized matchstar
+  tests/test_regex.c             Added 21 Phase 2 test cases
+
+FILES DELETED
+  (none)
+
+VERIFICATION
+  Command : make clean && make && make test
+  Output  : OK (0 failures)
+
+  Manual  :
+    sift "ab+c"    "abbc"    -> match
+    sift "ab+c"    "ac"      -> no match
+    sift "colou?r" "colour"  -> match
+    sift "colou?r" "color"   -> match
+    sift "a\\.b"   "a.b"     -> match
+    sift "a\\.b"   "axb"     -> no match
+    sift "\\\\"    "\\"      -> match   (literal backslash)
+
+  Note: `sift "a+" ""` printed the usage message in PowerShell because
+  PowerShell drops an empty-string argument to a native command. This is a
+  shell quoting quirk, not an engine bug; the unit test for `a+` vs "" passes.
+
+CAPABILITIES AFTER THIS PHASE
+  literal | . | * | + | ? | ^ | $ | \x escapes
+  Escaped atoms can carry quantifiers (e.g. \.* , \+? , \?*).
+
+KNOWN LIMITS (BY DESIGN)
+  - No character classes, alternation or grouping (Phases 3-5).
+  - A trailing backslash is treated as a literal backslash, not an error.
+  - Still the pointer-based warm-up matcher; replaced by parser + AST in
+    Phase 4.
+
+GIT
+  Branch  : main
+  Commit  : bb73c1e
+
+--------------------------------------------------------------------------------
+ CUMULATIVE FILE INVENTORY (after Phase 2)
 --------------------------------------------------------------------------------
   .gitignore                     present
   Makefile                       present
@@ -177,10 +249,12 @@ GIT
 --------------------------------------------------------------------------------
   197ebf3  2026-12-03 11:17:00 +05  Phase 0: project skeleton
   e1467be  2026-12-03 12:49:23 +05  Phase 1: core matcher (literals, ., *, ^, $)
+  26ae024  2026-12-03 12:56:21 +05  docs: add phases.txt (Phase 0-1 report)
+  bb73c1e  2026-12-03 12:57:21 +05  Phase 2: quantifiers and escapes
 
 --------------------------------------------------------------------------------
  NEXT
 --------------------------------------------------------------------------------
-  Phase 2 — Quantifiers and escapes: add '+', '?', and '\'.
-  Reference: plan.md, "Phase 2 — Quantifiers and escapes".
+  Phase 3 — Character classes: add [abc], [^0-9], [a-z], \d, \w, \s.
+  Reference: plan.md, "Phase 3 — Character classes".
 ================================================================================

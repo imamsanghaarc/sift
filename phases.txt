@@ -1,0 +1,186 @@
+================================================================================
+ SIFT — REGEX ENGINE + GREP CLONE IN C
+ PHASE LOG / BUILD REPORT
+================================================================================
+
+Project      : sift
+Description  : A regular-expression engine and grep-like CLI written from
+               scratch in C11, using only the C standard library.
+Repository   : https://github.com/imamsanghaarc/sift  (private)
+Project plan : plan.md
+Log created  : 2026-12-03 12:55:06 +05:00
+Platform     : Windows (win32)
+Toolchain    : gcc 16.2.0 (MSYS2 UCRT64), gdb, git, Python 3.14
+
+--------------------------------------------------------------------------------
+ PHASE SUMMARY
+--------------------------------------------------------------------------------
+Phase  Status     Commit    Timestamp (commit)         Scope
+-----  ---------  --------  -------------------------  ----------------------------
+0      DONE       197ebf3   2026-12-03 11:17:00 +05    Foundation: repo + build
+1      DONE       e1467be   2026-12-03 12:49:23 +05    Core matcher: . * ^ $
+2      IN PROGRESS -       2026-12-03 12:55:06 +05    Quantifiers + escapes: + ? \
+
+Elapsed Phase 0 -> Phase 1 commit: 1h 32m 23s
+History: both commits are on branch `main`, pushed to `origin`.
+
+--------------------------------------------------------------------------------
+ PHASE 0 — FOUNDATION
+--------------------------------------------------------------------------------
+Status        : DONE
+Commit        : 197ebf3
+Commit time   : 2026-12-03 11:17:00 +05:00
+Commit message: "Phase 0: project skeleton"
+
+GOAL
+  Create a repository that builds a hello-world program with one command, and
+  establish the build / version-control / debugging workflow.
+
+WHAT WAS DONE
+  1. Inspected the machine and confirmed the toolchain:
+       - gcc 16.2.0 (MSYS2 UCRT64) at E:\ucrt64\bin\gcc.exe
+       - gdb at E:\ucrt64\bin\gdb.exe
+       - git at E:\Git\cmd\git.exe
+       - python 3.14
+       - wsl present
+       - make NOT on PATH (binary exists at E:\usr\bin\make.exe)
+  2. Created the project folder structure (src/, include/, tests/, tests/fixtures/).
+  3. Wrote a hello-world src/sift.c that prints "sift 0.1".
+  4. Wrote a Makefile with targets: all, test, asan, run, clean.
+  5. Wrote build.bat as a fallback for environments without make.
+  6. Wrote .gitignore for build artifacts and editor/OS files.
+  7. Added placeholder tests/test_regex.c and tests/fixtures/sample.txt.
+  8. Initialized git and committed the skeleton.
+  9. Created the GitHub repository imamsanghaarc/sift and pushed main.
+
+FILES CREATED
+  .gitignore                     Ignore build artifacts / editor files
+  Makefile                       Build, test, asan, run, clean targets
+  build.bat                      Fallback build without make
+  plan.md                        Full 27-section project plan
+  include/.gitkeep               Keeps the empty include/ directory in git
+  src/sift.c                     "sift 0.1" hello-world
+  tests/test_regex.c             Placeholder test runner
+  tests/fixtures/sample.txt      Sample input file for later phases
+
+FILES MODIFIED
+  (none)
+
+FILES DELETED
+  (none)
+
+VERIFICATION
+  Command : gcc -std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude src\sift.c -o sift.exe
+  Output  : sift 0.1
+  Command : make clean && make && make test
+  Output  : OK (no tests yet)
+
+ISSUES / NOTES
+  - `make` is installed at E:\usr\bin\make.exe but that directory is not on
+    PATH. Fix: append E:\usr\bin to PATH (user or session).
+  - Running make from PowerShell without E:\usr\bin on PATH makes `clean`
+    fail, because `rm` and `sh` live there too.
+  - Git warned that LF will be converted to CRLF on Windows. Harmless;
+    add .gitattributes later if pushing to shared platforms.
+  - Initial push target `imamsanghaarc/council` already contained an unrelated
+    SangCouncil C project. It was left completely untouched. A new dedicated
+    repository `imamsanghaarc/sift` was created and used instead.
+
+GIT
+  Remote  : https://github.com/imamsanghaarc/sift
+  Branch  : main
+  Pushed  : 197ebf3  "Phase 0: project skeleton"
+
+--------------------------------------------------------------------------------
+ PHASE 1 — CORE MATCHER (WARM-UP)
+--------------------------------------------------------------------------------
+Status        : DONE
+Commit        : e1467be
+Commit time   : 2026-12-03 12:49:23 +05:00
+Commit message: "Phase 1: core matcher (literals, ., *, ^, $)"
+
+GOAL
+  Implement the Kernighan & Pike 30-line matcher: literals, '.', '*', '^', '$',
+  and wire it into a tiny CLI.
+
+WHAT WAS DONE
+  1. Added the public header include/regex.h with:
+       int regex_match(const char *pattern, const char *text);
+  2. Implemented src/matcher.c with the three mutually recursive functions:
+       - matchhere() : match the pattern at the start of the text
+       - matchstar() : handle "c*" (greedy, also tries zero repetitions)
+       - regex_match(): search at every start position unless anchored by '^'
+  3. Replaced the hello-world src/sift.c with the Phase 1 scratch CLI:
+       sift PATTERN TEXT   ->   prints "match" or "no match"
+     Usage error returns exit code 2.
+  4. Replaced the placeholder test runner with a table-driven harness and all
+     15 Phase 1 cases from plan.md (Appendix C).
+  5. Updated the Makefile `run` target to: ./sift "a*b" "aaab".
+  6. Updated build.bat to compile src/matcher.c as well.
+  7. Built with warnings enabled, ran the test suite, and pushed.
+
+FILES CREATED
+  include/regex.h                Public regex_match() declaration
+  src/matcher.c                  Core matcher (matchhere/matchstar/regex_match)
+
+FILES MODIFIED
+  Makefile                       run target now uses the Phase 1 CLI form
+  build.bat                      Added src/matcher.c to the compile command
+  src/sift.c                     Hello-world replaced by pattern/text CLI
+  tests/test_regex.c             Table-driven tests, 15 Phase 1 cases
+
+FILES DELETED
+  (none)
+
+VERIFICATION
+  Build   : gcc ... -c src/matcher.c ; gcc ... -c src/sift.c ; link sift.exe
+  Tests   : make test  ->  OK (0 failures)
+  Manual  :
+    sift "a*b" "aaab"  -> match
+    sift "a*b" "ac"    -> no match
+    sift "^ab" "xab"   -> no match
+    sift "ab$" "xab"   -> match
+    sift "a.c" "axb"   -> no match      (. matches exactly one char)
+    sift               -> Usage: sift PATTERN TEXT  (exit 2)
+    make run           -> match
+
+CAPABILITIES AFTER THIS PHASE
+  literal characters | . any char | * zero-or-more | ^ start | $ end
+
+KNOWN LIMITS (BY DESIGN)
+  - No '+', '?' or escapes yet (Phase 2).
+  - '$' is special only at the very end of the pattern.
+  - No character classes, alternation or grouping (Phases 3-5).
+  - Pointer-based warm-up design; will be replaced by parser + AST in Phase 4.
+
+GIT
+  Branch  : main
+  Pushed  : 197ebf3..e1467be
+
+--------------------------------------------------------------------------------
+ CUMULATIVE FILE INVENTORY (after Phase 1)
+--------------------------------------------------------------------------------
+  .gitignore                     present
+  Makefile                       present
+  build.bat                      present
+  plan.md                        present
+  phases.txt                     present (this file)
+  include/.gitkeep               present
+  include/regex.h                present
+  src/matcher.c                  present
+  src/sift.c                     present
+  tests/test_regex.c             present
+  tests/fixtures/sample.txt      present
+
+--------------------------------------------------------------------------------
+ GIT HISTORY (newest last)
+--------------------------------------------------------------------------------
+  197ebf3  2026-12-03 11:17:00 +05  Phase 0: project skeleton
+  e1467be  2026-12-03 12:49:23 +05  Phase 1: core matcher (literals, ., *, ^, $)
+
+--------------------------------------------------------------------------------
+ NEXT
+--------------------------------------------------------------------------------
+  Phase 2 — Quantifiers and escapes: add '+', '?', and '\'.
+  Reference: plan.md, "Phase 2 — Quantifiers and escapes".
+================================================================================

@@ -9,7 +9,7 @@ Description  : A regular-expression engine and grep-like CLI written from
 Repository   : https://github.com/imamsanghaarc/sift  (private)
 Project plan : plan.md
 Log created  : 2026-12-03 12:55:06 +05:00
-Last updated : 2026-12-03 13:07:17 +05:00  (Phase 3 commit)
+Last updated : 2026-12-03 13:15:33 +05:00  (Phase 4 commit)
 Platform     : Windows (win32)
 Toolchain    : gcc 16.2.0 (MSYS2 UCRT64), gdb, git, Python 3.14
 
@@ -22,11 +22,13 @@ Phase  Status     Commit    Timestamp (commit)         Scope
 1      DONE       e1467be   2026-12-03 12:49:23 +05    Core matcher: . * ^ $
 2      DONE       bb73c1e   2026-12-03 12:57:21 +05    Quantifiers + escapes: + ? \
 3      DONE       f4eb7e2   2026-12-03 13:07:17 +05    Character classes
-4      NEXT       -         -                          Parser + AST
+4      DONE       9492404   2026-12-03 13:15:33 +05    Parser + AST
+5      NEXT       -         -                          Full AST matcher
 
 Elapsed Phase 0 -> Phase 1 commit: 1h 32m 23s
 Elapsed Phase 1 -> Phase 2 commit:     7m 58s
 Elapsed Phase 2 -> Phase 3 commit:     9m 56s
+Elapsed Phase 3 -> Phase 4 commit:     8m 16s
 History: all commits are on branch `main`, pushed to `origin`.
 
 --------------------------------------------------------------------------------
@@ -332,16 +334,138 @@ GIT
   Commit  : f4eb7e2
 
 --------------------------------------------------------------------------------
- CUMULATIVE FILE INVENTORY (after Phase 3)
+ PHASE 4 — PARSER AND AST
+--------------------------------------------------------------------------------
+Status        : DONE
+Commit        : 9492404
+Commit time   : 2026-12-03 13:15:33 +05:00
+Commit message: "Phase 4: parser and AST"
+
+GOAL
+  Replace the ad-hoc string matcher with a real front end: parse a pattern
+  into an AST (abstract syntax tree), print the tree, and free it safely.
+
+WHAT WAS DONE
+  1. Extended include/regex.h with the Phase 4 public API:
+       - NodeType enum and Node struct
+       - constructors: node_empty, node_char, node_any, node_bol, node_eol,
+         node_class, node_cat, node_alt, node_star, node_plus, node_opt
+       - lifetime:     ast_free
+       - debugging:    ast_print, ast_print_to, ast_to_string
+       - opaque Regex + regex_compile, regex_free, regex_root
+     The legacy regex_match/regex_check declarations were kept so Phase 1-3
+     behaviour and tests keep working during the transition.
+  2. Added src/ast.c:
+       - ownership-aware constructors (on failure they free their children)
+       - recursive ast_free
+       - growable string buffer
+       - AST printer with 2-space indentation and escaped CHAR output
+  3. Added src/parse.c, a recursive-descent parser that mirrors the plan's
+     grammar exactly:
+       alternation -> concatenation -> repetition -> atom
+       atom: group, '.', '^', '$', class, escape, literal
+     Implementation details:
+       - concatenation is built right-associative (CAT(a, CAT(b, c))) to
+         match the plan's reference trees
+       - empty concatenation is represented by NULL
+       - quantifier stacking is accepted (a** -> STAR(STAR(a)))
+       - groups are non-capturing
+       - character classes reuse the Phase 3 rules (ranges, negation,
+         leading ']' literal, \d \w \s and escaped members)
+       - group nesting is capped at MAX_DEPTH 200
+       - every error reports an offset; every partial tree is freed
+       - allocation failures are detected and cleaned up
+  4. Added `sift --ast PATTERN` to print the compiled tree.
+  5. Updated build.bat for the two new source files.
+  6. Removed include/.gitkeep; the directory is no longer empty.
+  7. Added Phase 4 tests:
+       - 17 exact AST-shape cases
+       - 10 malformed-pattern cases (compile must return NULL + message)
+       - nesting depth tests: 100 levels accepted, 250 levels rejected
+
+FILES CREATED
+  src/ast.c                      Constructors, printer, destructor
+  src/parse.c                    Recursive-descent parser + Regex API
+
+FILES MODIFIED
+  include/regex.h                AST types + Phase 4 API, legacy kept
+  src/sift.c                     Added `--ast PATTERN` mode
+  tests/test_regex.c             Phase 4 tree, error and depth tests
+  build.bat                      Compiles src/ast.c and src/parse.c
+
+FILES DELETED
+  include/.gitkeep               No longer needed (include/ has regex.h)
+
+VERIFICATION
+  Build   : make clean && make   -> no warnings
+            -Wall -Wextra -Wpedantic
+  Tests   : make test            -> OK (0 failures)
+  Fallback: build.bat            -> Built sift.exe
+
+  Reference tree check (matches plan.md exactly):
+    sift --ast "(ab|c)*"
+      STAR
+        ALT
+          CAT
+            CHAR a
+            CHAR b
+          CHAR c
+
+  Appendix C Phase 4 cases:
+    ab      -> CAT / CHAR a / CHAR b
+    ab|c    -> ALT / CAT(a,b) / CHAR c
+    a(b|c)d -> CAT(a, CAT(ALT(b,c), d))
+    (ab)*   -> STAR / CAT(a,b)
+    [a-z]+  -> PLUS / CLASS
+    ^a$     -> CAT(BOL, CAT(a, EOL))
+    (       -> error: missing ')'
+    [abc    -> error: unclosed character class
+    a\      -> error: trailing backslash
+
+  Static analysis:
+    gcc -fanalyzer on src/ast.c, src/parse.c and the tests -> clean.
+
+  Parser crash/hang fuzz (not committed; temp harness):
+    500,000 random patterns built from regex metacharacters.
+    accepted=80,451  rejected=419,549  -> no crash, no hang.
+
+  Note: AddressSanitizer / valgrind are unavailable in this environment,
+  so leak checking here is -fanalyzer + manual ownership review. Full
+  memory-safety tooling is Phase 7.
+
+CAPABILITIES AFTER THIS PHASE
+  Compile: literals, '.', '^', '$', classes, escapes, groups, '|',
+           '*', '+', '?', quantifier stacking.
+  Inspect: exact AST dump via ast_to_string / ast_print / sift --ast.
+  Reject:  missing ')', unclosed class, trailing backslash, stray ')',
+           leading quantifier, over-deep nesting.
+
+KNOWN LIMITS (BY DESIGN)
+  - The AST is not yet used for matching. `sift PATTERN TEXT` still calls
+    the Phase 1-3 matcher; Phase 5 replaces it with an AST walk.
+  - Empty branches collapse (a| behaves like a) because a NULL operand means
+    "empty" and node_alt(NULL, x) returns x, per the plan.
+  - '^' and '$' parse as BOL/EOL atoms everywhere (they become zero-width
+    assertions in Phase 5).
+  - No backreferences or lookaround (not planned for v1).
+  - Nesting deeper than 200 groups is rejected to protect the stack.
+
+GIT
+  Branch  : main
+  Commit  : 9492404
+
+--------------------------------------------------------------------------------
+ CUMULATIVE FILE INVENTORY (after Phase 4)
 --------------------------------------------------------------------------------
   .gitignore                     present
   Makefile                       present
   build.bat                      present
   plan.md                        present
   phases.txt                     present (this file)
-  include/.gitkeep               present
   include/regex.h                present
+  src/ast.c                      present
   src/matcher.c                  present
+  src/parse.c                    present
   src/sift.c                     present
   tests/test_regex.c             present
   tests/fixtures/sample.txt      present
@@ -355,12 +479,15 @@ GIT
   bb73c1e  2026-12-03 12:57:21 +05  Phase 2: quantifiers and escapes
   bef594f  2026-12-03 12:58:05 +05  docs: update phases.txt for Phase 2
   f4eb7e2  2026-12-03 13:07:17 +05  Phase 3: character classes
+  4927b9e  2026-12-03 13:08:05 +05  docs: update phases.txt for Phase 3
+  9492404  2026-12-03 13:15:33 +05  Phase 4: parser and AST
 
 --------------------------------------------------------------------------------
  NEXT
 --------------------------------------------------------------------------------
-  Phase 4 — Parser and AST: replace the pointer matcher with a real
-  pattern -> AST -> matcher pipeline (groups, alternation groundwork,
-  ast_print, ast_free, regex_compile / regex_free).
-  Reference: plan.md, "Phase 4 — Parser and AST".
+  Phase 5 — Alternation, groups, and the full matcher: walk the AST,
+  return all possible end positions (PosSet), implement leftmost-longest
+  matching with zero-width loop protection, and switch the CLI from the
+  old pointer matcher to regex_search.
+  Reference: plan.md, "Phase 5 — Alternation, groups, and the full matcher".
 ================================================================================

@@ -1,0 +1,7 @@
+the quick brown fox
+foo and bar
+aaab
+nothing here
+a.b literal
+FOO uppercase
+abc123def456

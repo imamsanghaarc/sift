@@ -1,7 +1,6 @@
 /*
- * Phase 1 scratch CLI: sift PATTERN TEXT
- * Prints "match" or "no match".
- * Phase 6 will replace this with the real file-searching CLI.
+ * Phase 3 scratch CLI: sift PATTERN TEXT
+ * Validates the pattern first, then prints "match" or "no match".
  */
 #include <stdio.h>
 
@@ -9,8 +8,15 @@
 
 int main(int argc, char **argv)
 {
+    char err[256];
+
     if (argc != 3) {
         fprintf(stderr, "Usage: sift PATTERN TEXT\n");
+        return 2;
+    }
+
+    if (!regex_check(argv[1], err, sizeof err)) {
+        fprintf(stderr, "sift: %s\n", err);
         return 2;
     }
 

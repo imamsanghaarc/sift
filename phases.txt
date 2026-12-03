@@ -505,6 +505,25 @@ WHAT WAS DONE
        - updated Phase 4 tree expectation for '|'
      Total: 246 table entries + 2 nesting-depth checks = 248 checks.
 
+BUG FIXED DURING PHASE 5
+  Bug     : Empty alternation branches were dropped.
+  Symptom : /a|/ matched only 'a'; it failed on "zzz" even though it
+            should match the empty string. The same happened for |a, |,
+            a||b and (a|)b.
+  Cause   : parse_concatenation returns NULL for an empty branch, and
+            node_alt(a, NULL) returns a by design (per the Phase 4
+            constructor contract). The empty branch was therefore lost
+            before it could reach the AST.
+  Fix     : parse_alternation now converts a NULL operand to an explicit
+            N_EMPTY node (node_empty) before calling node_alt, so the empty
+            branch survives compilation. The matcher already handled
+            N_EMPTY, so no matcher change was needed.
+  Tests   : added tree shapes for '|' and 'a|'; match cases for a|, |a, |,
+            a||b, C||1.B and (a|)b; find-span cases for a|, |a, | and a||b.
+  Found by: differential fuzzing against Python re.search. Every mismatch
+            in the first 34,685-case run was an empty-alternation case.
+  Commit  : 7d1151a
+
 FILES CREATED
   src/search.c                   PosSet matcher + leftmost-longest search
 

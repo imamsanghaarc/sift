@@ -27,6 +27,13 @@ typedef struct {
     const char *pattern;
 } BadPattern;
 
+typedef struct {
+    const char *pattern;
+    const char *text;
+    int         start;   /* expected start offset, -1 = no match */
+    int         end;     /* expected end offset                   */
+} FindCase;
+
 static void run_cases(const Case *cases, size_t n, const char *phase)
 {
     size_t i;
@@ -112,6 +119,123 @@ static void run_bad_patterns(const BadPattern *cases, size_t n,
                    phase, cases[i].pattern);
             failures++;
         }
+    }
+}
+
+static void run_search_cases(const Case *cases, size_t n, const char *phase)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        char  err[256];
+        Regex *re = regex_compile(cases[i].pattern, err, sizeof err);
+        int   got;
+
+        if (re == NULL) {
+            printf("FAIL [%s]: compile /%s/ failed: %s\n",
+                   phase, cases[i].pattern, err);
+            failures++;
+            continue;
+        }
+
+        got = regex_search(re, cases[i].text);
+        if (got != cases[i].expected) {
+            printf("FAIL [%s]: search /%s/ on \"%s\" expected %d, got %d\n",
+                   phase, cases[i].pattern, cases[i].text,
+                   cases[i].expected, got);
+            failures++;
+        }
+        regex_free(re);
+    }
+}
+
+static void run_find_cases(const FindCase *cases, size_t n, const char *phase)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        char        err[256];
+        Regex      *re = regex_compile(cases[i].pattern, err, sizeof err);
+        const char *ms = NULL;
+        const char *me = NULL;
+        int         got;
+
+        if (re == NULL) {
+            printf("FAIL [%s]: compile /%s/ failed: %s\n",
+                   phase, cases[i].pattern, err);
+            failures++;
+            continue;
+        }
+
+        got = regex_find(re, cases[i].text, &ms, &me);
+
+        if (cases[i].start < 0) {
+            if (got != 0) {
+                printf("FAIL [%s]: find /%s/ on \"%s\" expected no match\n",
+                       phase, cases[i].pattern, cases[i].text);
+                failures++;
+            }
+        } else if (!got) {
+            printf("FAIL [%s]: find /%s/ on \"%s\" expected [%d,%d), no match\n",
+                   phase, cases[i].pattern, cases[i].text,
+                   cases[i].start, cases[i].end);
+            failures++;
+        } else if ((int)(ms - cases[i].text) != cases[i].start ||
+                   (int)(me - cases[i].text) != cases[i].end) {
+            printf("FAIL [%s]: find /%s/ on \"%s\" expected [%d,%d), got [%d,%d)\n",
+                   phase, cases[i].pattern, cases[i].text,
+                   cases[i].start, cases[i].end,
+                   (int)(ms - cases[i].text), (int)(me - cases[i].text));
+            failures++;
+        }
+
+        regex_free(re);
+    }
+}
+
+static void run_match_at_tests(void)
+{
+    struct {
+        const char *pattern;
+        const char *text;
+        int         expected;   /* -1 = NULL, else end offset */
+    } cases[] = {
+        { "a+",  "aaa",  3 },
+        { "a+",  "bbb", -1 },
+        { "^a",  "abc",  1 },
+        { "^a",  "xabc", -1 },
+        { "",    "abc",  0 },
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char        err[256];
+        Regex      *re = regex_compile(cases[i].pattern, err, sizeof err);
+        const char *end;
+
+        if (re == NULL) {
+            printf("FAIL [Phase 5 match_at]: compile /%s/ failed: %s\n",
+                   cases[i].pattern, err);
+            failures++;
+            continue;
+        }
+
+        end = regex_match_at(re, cases[i].text);
+
+        if (cases[i].expected < 0) {
+            if (end != NULL) {
+                printf("FAIL [Phase 5 match_at]: /%s/ on \"%s\" expected NULL\n",
+                       cases[i].pattern, cases[i].text);
+                failures++;
+            }
+        } else if (end == NULL ||
+                   (int)(end - cases[i].text) != cases[i].expected) {
+            printf("FAIL [Phase 5 match_at]: /%s/ on \"%s\" expected end %d, got %s\n",
+                   cases[i].pattern, cases[i].text, cases[i].expected,
+                   end != NULL ? "another value" : "NULL");
+            failures++;
+        }
+        regex_free(re);
     }
 }
 
@@ -343,7 +467,8 @@ int main(void)
         { "\\.",     "CHAR .\n" },
         { "a**",     "STAR\n  STAR\n    CHAR a\n" },   /* stacking accepted */
         { "()",      "EMPTY\n" },
-        { "|",       "EMPTY\n" },
+        { "|",       "ALT\n  EMPTY\n  EMPTY\n" },
+        { "a|",      "ALT\n  CHAR a\n  EMPTY\n" },
     };
 
     static const BadPattern bad[] = {
@@ -359,6 +484,121 @@ int main(void)
         { "?a" },
     };
 
+    static const Case phase5[] = {
+        /* Appendix C Phase 5 */
+        { "a|b",          "b",        1 },
+        { "cat|dog",      "hotdog",   1 },
+        { "(ab)+",        "ababab",   1 },
+        { "(ab)+",        "aba",      1 },
+        { "(ab|cd)*e",    "abcdabe",  1 },
+        { "^(foo|bar)$",  "foo",      1 },
+        { "^(foo|bar)$",  "xfoo",     0 },
+
+        /* done-when checklist */
+        { "(ab|cd)*e",    "abcdabe",  1 },
+        { "a|b|c",        "zzb",      1 },
+
+        /* groups and alternation */
+        { "(a|b)*c",      "ababc",    1 },
+        { "(a|b)*c",      "abx",      0 },
+        { "a(b|c)d",      "abd",      1 },
+        { "a(b|c)d",      "acd",      1 },
+        { "a(b|c)d",      "abcd",     0 },
+
+        /* anchors */
+        { "^abc$",        "abc",      1 },
+        { "^abc$",        "xabc",     0 },
+        { "^$",           "",         1 },
+        { "^$",           "a",        0 },
+        { "^$",           "\n",       1 },
+        { "$",            "abc",      1 },
+        { "^",            "abc",      1 },
+
+        /* '.' and newline handling */
+        { ".",            "\n",       0 },
+        { ".",            "a\nb",     1 },
+        { "^b",           "a\nb",     1 },
+        { "b$",           "a\nb",     1 },
+
+        /* classes and shorthand through the AST */
+        { "^\\d+$",       "123",      1 },
+        { "^\\d+$",       "12a",      0 },
+        { "^[a-c]+$",     "abcabc",   1 },
+        { "^[^0-9]+$",    "abc",      1 },
+        { "^[^0-9]+$",    "abc1",     0 },
+        { "^[\\]]$",      "]",        1 },
+
+        /* quantifiers */
+        { "a*b",          "aaab",     1 },
+        { "a*b",          "b",        1 },
+        { "a*b",          "ac",       0 },
+        { "a?b",          "b",        1 },
+        { "a?b",          "ab",       1 },
+
+        /* zero-width guards must terminate */
+        { "(a*)*", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 1 },
+        { "(a*)+", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 1 },
+        { "(a*)*",        "aaa",      1 },
+        { "(a*)*b",       "aaab",     1 },
+        { "()*",          "abc",      1 },
+
+        /* Appendix C Phase 5 extras */
+        { "a+",           "",         0 },
+
+        /* empty alternation branches mean "or empty" */
+        { "a|",           "zzz",      1 },
+        { "|a",           "zzz",      1 },
+        { "|",            "zzz",      1 },
+        { "a||b",         "zzz",      1 },
+        { "C||1.B",       "zzz",      1 },
+        { "(a|)b",        "xb",       1 },
+        { "a|",           "aaa",      1 },
+
+        /* '^' / '$' are anchors everywhere now; escape for literals */
+        { "a^b",          "a^b",      0 },
+        { "a\\^b",        "a^b",      1 },
+        { "a$b",          "a$b",      0 },
+        { "a\\$b",        "a$b",      1 },
+
+        /* empty pattern matches everywhere */
+        { "",             "abc",      1 },
+        { "",             "",         1 },
+
+        { "xyz",          "abc",      0 },
+    };
+
+    static const FindCase finds[] = {
+        { "a+",          "baaa",           1, 4 },
+        { "a|ab",        "ab",             0, 2 },   /* leftmost-longest */
+        { "[0-9]+",      "abc123def456",   3, 6 },
+        { "(ab|cd)*e",   "xxabcdabeyy",    2, 9 },
+        { "^b",          "abc",           -1, -1 },
+        { "c$",          "abc",            2, 3 },
+        { "b$",          "abc",           -1, -1 },
+        { ".",           "a\nb",           0, 1 },
+        { "b",           "a\nb",           2, 3 },
+        { "a*",          "bbb",            0, 0 },   /* zero-length match */
+        { "a*",          "aaab",           0, 3 },   /* greedy           */
+        { "$",           "abc",            3, 3 },
+        { "",            "abc",            0, 0 },
+        { "^$",          "",               0, 0 },
+        { "(a*)*",       "aaa",            0, 3 },
+        { "(a|aa)+",     "aaaa",           0, 4 },
+        { "x|y",         "zzz",           -1, -1 },
+        { "a|bc",        "zabc",           1, 2 },   /* leftmost wins    */
+
+        /* Appendix C Phase 5 -o extraction cases */
+        { "[0-9]+",      "abc123def",       3, 6 },
+        { "[a-z]+@[a-z]+", "mail me: a@b ok", 9, 12 },
+        { "\\d\\d",      "x42y",            1, 3 },
+
+        /* empty alternation branches */
+        { "a|",          "abc",            0, 1 },   /* longest: 'a'   */
+        { "|a",          "abc",            0, 1 },   /* longest: 'a'   */
+        { "|",           "abc",            0, 0 },   /* zero-width     */
+        { "a||b",        "zzz",            0, 0 },
+    };
+
     run_cases(phase1, sizeof phase1 / sizeof phase1[0], "Phase 1");
     run_cases(phase2, sizeof phase2 / sizeof phase2[0], "Phase 2");
     run_cases(phase3, sizeof phase3 / sizeof phase3[0], "Phase 3");
@@ -366,6 +606,9 @@ int main(void)
     run_tree_cases(trees, sizeof trees / sizeof trees[0], "Phase 4");
     run_bad_patterns(bad, sizeof bad / sizeof bad[0], "Phase 4");
     run_depth_tests();
+    run_search_cases(phase5, sizeof phase5 / sizeof phase5[0], "Phase 5");
+    run_find_cases(finds, sizeof finds / sizeof finds[0], "Phase 5");
+    run_match_at_tests();
 
     printf("%s (%d failures)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;

@@ -376,7 +376,29 @@ static Node *parse_alternation(Parser *ps)
             return NULL;
         }
 
-        had_operand = (left != NULL || right != NULL);
+        /*
+         * Preserve empty branches: 'a|' means "a or empty". A NULL
+         * concatenation is an empty expression, so materialize it as an
+         * explicit EMPTY node instead of letting node_alt collapse it away.
+         */
+        if (left == NULL) {
+            left = node_empty();
+            if (left == NULL) {
+                ast_free(right);
+                parser_error(ps, "out of memory");
+                return NULL;
+            }
+        }
+        if (right == NULL) {
+            right = node_empty();
+            if (right == NULL) {
+                ast_free(left);
+                parser_error(ps, "out of memory");
+                return NULL;
+            }
+        }
+
+        had_operand = 1;
         combined = node_alt(left, right);
         if (combined == NULL && had_operand) {
             parser_error(ps, "out of memory");   /* operands already freed */

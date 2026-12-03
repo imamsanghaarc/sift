@@ -78,4 +78,36 @@ void regex_free(Regex *re);
 /* Read-only access to the parsed tree. */
 const Node *regex_root(const Regex *re);
 
+/* ==========================================================================
+ * Phase 5: AST matcher (leftmost-longest, greedy).
+ * ========================================================================== */
+
+/*
+ * Returns 1 if `line` contains a match anywhere, else 0.
+ * `^` and `$` are line anchors relative to the start of `line`.
+ */
+int regex_search(const Regex *re, const char *line);
+
+/*
+ * Find the leftmost-longest match in `line`.
+ * On success returns 1 and sets *match_start / *match_end to the half-open
+ * byte range [start, end). Either output pointer may be NULL.
+ * A zero-length match is allowed (start == end).
+ */
+int regex_find(const Regex *re, const char *line,
+               const char **match_start, const char **match_end);
+
+/*
+ * Like regex_find, but starts searching at `from` while keeping `line` as the
+ * subject start for '^' / '$'. Used by the CLI's -o loop.
+ */
+int regex_find_from(const Regex *re, const char *line, const char *from,
+                    const char **match_start, const char **match_end);
+
+/*
+ * Match at exactly `text` (treating `text` as the subject start) and return
+ * the end of the longest match, or NULL if there is no match.
+ */
+const char *regex_match_at(const Regex *re, const char *text);
+
 #endif /* REGEX_H */

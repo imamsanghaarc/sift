@@ -239,6 +239,122 @@ static void run_match_at_tests(void)
     }
 }
 
+static void run_icase_tests(void)
+{
+    static const Case cases[] = {
+        /* literal folding */
+        { "foo",      "FOO",       1 },
+        { "foo",      "Foo",       1 },
+        { "foo",      "bar",       0 },
+        { "^FOO$",    "foo",       1 },
+        { "^FoO$",    "fOo",       1 },
+
+        /* classes are folded before negation is applied */
+        { "[a-z]+",   "ABC",       1 },
+        { "[A-Z]+",   "abc",       1 },
+        { "[^a-z]+",  "ABC",       0 },
+        { "[^a-z]+",  "123",       1 },
+        { "[^A-Z]+",  "abc",       0 },
+        { "[^A-Z]+",  "123",       1 },
+        { "[abc]",    "B",         1 },
+        { "[^abc]",   "B",         0 },
+        { "[^abc]",   "z",         1 },
+
+        /* escapes still mean what they mean */
+        { "\\d+",     "123",       1 },
+        { "\\w+",     "ABC_123",   1 },
+        { "\\.",      "x.y",       1 },
+        { "\\.",      "xzy",       0 },
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char  err[256];
+        Regex *re = regex_compile_ex(cases[i].pattern, REGEX_ICASE,
+                                     err, sizeof err);
+        int   got;
+
+        if (re == NULL) {
+            printf("FAIL [Phase 6 icase]: compile /%s/ failed: %s\n",
+                   cases[i].pattern, err);
+            failures++;
+            continue;
+        }
+        got = regex_search(re, cases[i].text);
+        if (got != cases[i].expected) {
+            printf("FAIL [Phase 6 icase]: /%s/ on \"%s\" expected %d, got %d\n",
+                   cases[i].pattern, cases[i].text,
+                   cases[i].expected, got);
+            failures++;
+        }
+        regex_free(re);
+    }
+
+    /* Without the flag, matching must remain case-sensitive. */
+    {
+        char  err[256];
+        Regex *re = regex_compile("foo", err, sizeof err);
+
+        if (re == NULL) {
+            printf("FAIL [Phase 6 icase]: plain compile failed: %s\n", err);
+            failures++;
+        } else {
+            if (regex_search(re, "FOO")) {
+                printf("FAIL [Phase 6 icase]: plain /foo/ matched FOO\n");
+                failures++;
+            }
+            if (regex_is_icase(re)) {
+                printf("FAIL [Phase 6 icase]: plain compile reports icase\n");
+                failures++;
+            }
+            regex_free(re);
+        }
+    }
+
+    /* A span check to make sure folding reaches regex_find, not only search. */
+    {
+        char        err[256];
+        Regex      *re = regex_compile_ex("[A-Z]+", REGEX_ICASE,
+                                          err, sizeof err);
+        const char *ms = NULL;
+        const char *me = NULL;
+
+        if (re == NULL) {
+            printf("FAIL [Phase 6 icase]: span compile failed: %s\n", err);
+            failures++;
+        } else {
+            if (!regex_find(re, "xxabcYY", &ms, &me) ||
+                ms == NULL || me == NULL ||
+                (int)(ms - "xxabcYY") != 2 ||
+                (int)(me - "xxabcYY") != 7) {
+                printf("FAIL [Phase 6 icase]: span for /[A-Z]+/ on xxabcYY\n");
+                failures++;
+            }
+            if (!regex_is_icase(re)) {
+                printf("FAIL [Phase 6 icase]: flag not reported\n");
+                failures++;
+            }
+            regex_free(re);
+        }
+    }
+
+    /* Unknown flag bits must be rejected without leaking. */
+    {
+        char  err[256];
+        Regex *re = regex_compile_ex("a", 0x1000, err, sizeof err);
+
+        if (re != NULL) {
+            printf("FAIL [Phase 6 icase]: unknown flag accepted\n");
+            failures++;
+            regex_free(re);
+        } else if (strstr(err, "flag") == NULL) {
+            printf("FAIL [Phase 6 icase]: wrong unknown-flag message: %s\n",
+                   err);
+            failures++;
+        }
+    }
+}
+
 static void run_depth_tests(void)
 {
     char  pattern[602];

@@ -40,10 +40,12 @@ typedef struct {
     int         errlen;
     int         failed;
     int         depth;
+    int         flags;    /* REGEX_ICASE, ... */
 } Parser;
 
 struct Regex {
     Node *root;
+    int   flags;
 };
 
 /* ---------- errors ---------- */
@@ -116,7 +118,6 @@ static Node *parse_class(Parser *ps)
     unsigned char bits[256];
     const char   *q = ps->p + 1;        /* skip '[' */
     int           negate = 0;
-    int           i;
 
     memset(bits, 0, sizeof bits);
 
@@ -157,13 +158,17 @@ static Node *parse_class(Parser *ps)
     }
     q++;
 
-    if (negate) {
-        for (i = 0; i < 256; i++)
-            bits[i] = (unsigned char)!bits[i];
-    }
-
     ps->p = q;
-    return node_class(bits);
+
+    {
+        Node *n = node_class(bits);
+
+        /* Keep the positive set and the negation flag separate so the
+         * matcher can apply case folding before deciding membership. */
+        if (n != NULL)
+            n->negated = (unsigned char)(negate != 0);
+        return n;
+    }
 }
 
 static Node *parse_escape(Parser *ps)
@@ -412,7 +417,8 @@ static Node *parse_alternation(Parser *ps)
 
 /* ---------- public API ---------- */
 
-Regex *regex_compile(const char *pattern, char *errbuf, int errlen)
+Regex *regex_compile_ex(const char *pattern, int flags,
+                        char *errbuf, int errlen)
 {
     Parser ps;
     Regex *re;
@@ -424,6 +430,12 @@ Regex *regex_compile(const char *pattern, char *errbuf, int errlen)
     if (pattern == NULL) {
         if (errbuf != NULL && errlen > 0)
             snprintf(errbuf, (size_t)errlen, "null pattern");
+        return NULL;
+    }
+
+    if ((flags & ~REGEX_ICASE) != 0) {
+        if (errbuf != NULL && errlen > 0)
+            snprintf(errbuf, (size_t)errlen, "unknown compile flag");
         return NULL;
     }
 
@@ -440,6 +452,7 @@ Regex *regex_compile(const char *pattern, char *errbuf, int errlen)
     ps.errlen = errlen;
     ps.failed = 0;
     ps.depth  = 0;
+    ps.flags  = flags;
 
     root = parse_alternation(&ps);
 
@@ -452,8 +465,14 @@ Regex *regex_compile(const char *pattern, char *errbuf, int errlen)
         return NULL;
     }
 
-    re->root = root;
+    re->root  = root;
+    re->flags = flags;
     return re;
+}
+
+Regex *regex_compile(const char *pattern, char *errbuf, int errlen)
+{
+    return regex_compile_ex(pattern, 0, errbuf, errlen);
 }
 
 void regex_free(Regex *re)
@@ -467,4 +486,9 @@ void regex_free(Regex *re)
 const Node *regex_root(const Regex *re)
 {
     return re != NULL ? re->root : NULL;
+}
+
+int regex_is_icase(const Regex *re)
+{
+    return re != NULL && (re->flags & REGEX_ICASE) != 0;
 }

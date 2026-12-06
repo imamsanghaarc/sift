@@ -38,7 +38,8 @@ typedef enum {
 typedef struct Node {
     NodeType       type;
     char           ch;              /* N_CHAR                          */
-    unsigned char  bits[256];       /* N_CLASS: bits[c] != 0 means in   */
+    unsigned char  bits[256];       /* N_CLASS: positive membership     */
+    unsigned char  negated;         /* N_CLASS: 1 if it was [^...]      */
     struct Node   *left;
     struct Node   *right;
 } Node;
@@ -65,6 +66,9 @@ char *ast_to_string(const Node *n);   /* caller frees; NULL on OOM */
 /* ---- compiled pattern (opaque) ------------------------------------------ */
 typedef struct Regex Regex;
 
+/* Compile flags for regex_compile_ex. */
+#define REGEX_ICASE 1   /* ASCII case-insensitive matching */
+
 /*
  * Compile `pattern` into an AST.
  * Returns NULL on a malformed pattern or out of memory, and (when errbuf is
@@ -72,11 +76,18 @@ typedef struct Regex Regex;
  */
 Regex *regex_compile(const char *pattern, char *errbuf, int errlen);
 
+/* Same, with explicit flags (REGEX_ICASE). */
+Regex *regex_compile_ex(const char *pattern, int flags,
+                        char *errbuf, int errlen);
+
 /* Free a compiled pattern. Safe to call with NULL. */
 void regex_free(Regex *re);
 
 /* Read-only access to the parsed tree. */
 const Node *regex_root(const Regex *re);
+
+/* 1 if the pattern was compiled with REGEX_ICASE. */
+int regex_is_icase(const Regex *re);
 
 /* ==========================================================================
  * Phase 5: AST matcher (leftmost-longest, greedy).

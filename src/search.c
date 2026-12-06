@@ -24,7 +24,16 @@ typedef struct PosSet {
 
 typedef struct {
     const char *subject_start;   /* start of the whole line/subject */
+    int         icase;           /* ASCII case-insensitive matching  */
 } MatchCtx;
+
+/* ASCII-only case folding: the engine must not depend on the C locale. */
+static unsigned char ascii_fold(unsigned char c)
+{
+    if (c >= 'A' && c <= 'Z')
+        return (unsigned char)(c - 'A' + 'a');
+    return c;
+}
 
 /* ---------- position sets ---------- */
 
@@ -128,8 +137,13 @@ static PosSet *match_node(const Node *n, const char *text,
 
     switch (n->type) {
         case N_CHAR:
-            if (*text != '\0' && *text == n->ch)
-                return ps_add(NULL, text + 1);
+            if (*text != '\0') {
+                unsigned char a = (unsigned char)*text;
+                unsigned char b = (unsigned char)n->ch;
+
+                if (a == b || (ctx->icase && ascii_fold(a) == ascii_fold(b)))
+                    return ps_add(NULL, text + 1);
+            }
             return NULL;
 
         case N_ANY:
@@ -148,8 +162,21 @@ static PosSet *match_node(const Node *n, const char *text,
             return NULL;
 
         case N_CLASS:
-            if (*text != '\0' && n->bits[(unsigned char)*text])
-                return ps_add(NULL, text + 1);
+            if (*text != '\0') {
+                unsigned char c = (unsigned char)*text;
+                int           in = n->bits[c];
+
+                if (ctx->icase) {
+                    if (c >= 'A' && c <= 'Z')
+                        in |= n->bits[(unsigned char)(c - 'A' + 'a')];
+                    else if (c >= 'a' && c <= 'z')
+                        in |= n->bits[(unsigned char)(c - 'a' + 'A')];
+                }
+                if (n->negated)
+                    in = !in;
+                if (in)
+                    return ps_add(NULL, text + 1);
+            }
             return NULL;
 
         case N_ALT:
@@ -213,6 +240,7 @@ static int find_core(const Regex *re, const char *subject, const char *from,
         return 0;
 
     ctx.subject_start = subject;
+    ctx.icase         = regex_is_icase(re);
 
     for (start = from; ; start++) {
         PosSet     *ends = match_node(regex_root(re), start, &ctx);
@@ -263,6 +291,7 @@ const char *regex_match_at(const Regex *re, const char *text)
         return NULL;
 
     ctx.subject_start = text;
+    ctx.icase         = regex_is_icase(re);
     ends = match_node(regex_root(re), text, &ctx);
     if (ends == NULL)
         return NULL;

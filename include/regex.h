@@ -64,6 +64,8 @@ void  ast_print(const Node *n, int depth);
 char *ast_to_string(const Node *n);   /* caller frees; NULL on OOM */
 
 /* ---- compiled pattern (opaque) ------------------------------------------ */
+
+struct NfaState;               /* defined in nfa.h */
 typedef struct Regex Regex;
 
 /* Compile flags for regex_compile_ex. */
@@ -120,5 +122,13 @@ int regex_find_from(const Regex *re, const char *line, const char *from,
  * the end of the longest match, or NULL if there is no match.
  */
 const char *regex_match_at(const Regex *re, const char *text);
+
+/* ---- Phase 8: Thompson NFA accessors ------------------------------------ */
+
+/* 1 if the compiled Regex carries an NFA start state. */
+int regex_has_nfa(const Regex *re);
+
+/* Return the NFA start state (NULL if none). */
+struct NfaState *regex_nfa_get(const Regex *re);
 
 #endif /* REGEX_H */

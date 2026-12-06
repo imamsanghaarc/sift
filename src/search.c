@@ -16,6 +16,7 @@
 #include <stdlib.h>
 
 #include "regex.h"
+#include "nfa.h"
 
 typedef struct PosSet {
     const char    *pos;
@@ -265,6 +266,9 @@ static int find_core(const Regex *re, const char *subject, const char *from,
 int regex_find_from(const Regex *re, const char *line, const char *from,
                     const char **match_start, const char **match_end)
 {
+    if (regex_has_nfa(re))
+        return nfa_find_from(regex_nfa_get(re), line, from,
+                             regex_is_icase(re), match_start, match_end);
     return find_core(re, line, from, match_start, match_end);
 }
 
@@ -273,6 +277,9 @@ int regex_find(const Regex *re, const char *line,
 {
     if (line == NULL)
         return 0;
+    if (regex_has_nfa(re))
+        return nfa_find(regex_nfa_get(re), line, regex_is_icase(re),
+                        match_start, match_end);
     return find_core(re, line, line, match_start, match_end);
 }
 
@@ -283,6 +290,9 @@ int regex_search(const Regex *re, const char *line)
 
 const char *regex_match_at(const Regex *re, const char *text)
 {
+    if (regex_has_nfa(re))
+        return nfa_match_at(regex_nfa_get(re), text, regex_is_icase(re));
+
     MatchCtx   ctx;
     PosSet     *ends;
     const char *best;

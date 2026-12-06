@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "regex.h"
+#include "nfa.h"
 
 #define MAX_DEPTH 200
 
@@ -46,6 +47,7 @@ typedef struct {
 struct Regex {
     Node *root;
     int   flags;
+    NfaState *nfa;   /* Thompson NFA start state (Phase 8) */
 };
 
 /* ---------- errors ---------- */
@@ -467,6 +469,11 @@ Regex *regex_compile_ex(const char *pattern, int flags,
 
     re->root  = root;
     re->flags = flags;
+
+    /* Build the Thompson NFA from the AST (Phase 8).
+     * If NFA construction fails, fall back to backtracking (nfa stays NULL). */
+    re->nfa = nfa_build(root);
+
     return re;
 }
 
@@ -480,6 +487,7 @@ void regex_free(Regex *re)
     if (re == NULL)
         return;
     ast_free(re->root);
+    nfa_free(re->nfa);      /* Phase 8: free NFA states */
     free(re);
 }
 
@@ -491,4 +499,14 @@ const Node *regex_root(const Regex *re)
 int regex_is_icase(const Regex *re)
 {
     return re != NULL && (re->flags & REGEX_ICASE) != 0;
+}
+
+int regex_has_nfa(const Regex *re)
+{
+    return re != NULL && re->nfa != NULL;
+}
+
+struct NfaState *regex_nfa_get(const Regex *re)
+{
+    return re != NULL ? re->nfa : NULL;
 }

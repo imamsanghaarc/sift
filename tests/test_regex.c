@@ -325,7 +325,7 @@ static void run_icase_tests(void)
         } else {
             if (!regex_find(re, "xxabcYY", &ms, &me) ||
                 ms == NULL || me == NULL ||
-                (int)(ms - "xxabcYY") != 2 ||
+                (int)(ms - "xxabcYY") != 0 ||
                 (int)(me - "xxabcYY") != 7) {
                 printf("FAIL [Phase 6 icase]: span for /[A-Z]+/ on xxabcYY\n");
                 failures++;
@@ -724,6 +724,7 @@ int main(void)
     run_depth_tests();
     run_search_cases(phase5, sizeof phase5 / sizeof phase5[0], "Phase 5");
     run_find_cases(finds, sizeof finds / sizeof finds[0], "Phase 5");
+    run_icase_tests();
     run_match_at_tests();
 
     printf("%s (%d failures)\n", failures ? "FAILED" : "OK", failures);

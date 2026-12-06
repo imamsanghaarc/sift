@@ -80,3 +80,6 @@ GOAL\n  Walk the Phase 4 AST and return every possible match end position, so\n 
 --------------------------------------------------------------------------------
   Phase 7 — Testing, fuzzing, and memory safety\n  Full test suite integration, AddressSanitizer/valgrind checks,\n  and fuzz testing against Python regex.\n  Reference: plan.md, \"Phase 7 — Testing, fuzzing, and memory safety\".\n================================================================================
 
+
+
+

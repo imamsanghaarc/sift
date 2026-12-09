@@ -303,10 +303,12 @@ Run:
 
 When no CLI arguments are passed, `run.ps1` launches a small OpenTUI app (`ui/sift-ui.mjs`) where you can:
 - type a regex pattern in an input box
+- see a **plain-English explanation** of what the pattern means (audience-friendly)
 - see live parse status (valid/invalid)
 - see the parsed AST produced by `sift.exe --ast <pattern>`
+- see a live match preview on sample text
 
-This is useful for a GALA demo because it shows the parser working interactively.
+This is useful for a GALA demo because it shows the parser working interactively and explains regex in human language.
 
 ## Demo (for presentation)
 

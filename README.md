@@ -101,15 +101,40 @@ Output:
 
 ---
 
-## How to Build
+## Quick Start (One Command)
 
-### Windows (recommended in this environment)
+### PowerShell (recommended on Windows)
+
+```powershell
+.\run.ps1
+```
+
+This single command:
+- builds `sift.exe` (via `build.bat`)
+- runs the full demo automatically (when no arguments are passed)
+
+Use the same command to run any `sift` query:
+
+```powershell
+.\run.ps1 --help
+.\run.ps1 -n "foo|bar" tests\fixtures\sample.txt
+.\run.ps1 -i "foo" tests\fixtures\sample.txt
+.\run.ps1 -o "[0-9]+" tests\fixtures\sample.txt
+```
+
+### Command Prompt (cmd)
+
+```bat
+run.bat
+run.bat --help
+run.bat -n "foo|bar" tests\fixtures\sample.txt
+```
+
+### Build only (optional)
 
 ```bat
 .\build.bat
 ```
-
-This compiles the project and produces `sift.exe`.
 
 ### Make (where `make` is available)
 
@@ -119,7 +144,7 @@ make
 
 The Makefile provides targets such as `all`, `test`, `asan`, `clean`, and `run`.
 
-> Note: In this Windows/MinGW environment, `build.bat` is the verified build path.
+> Note: In this Windows/MinGW environment, `run.bat` / `build.bat` are the verified paths.
 
 ---
 
@@ -430,12 +455,20 @@ powershell -ExecutionPolicy Bypass -File .\demo.ps1
 
 ## Quick Demo Commands (Copy/Paste)
 
+One command (build + demo):
+
 ```powershell
-.\build.bat
-.\sift.exe --help
-.\sift.exe --ast "(cat|dog)+"
-.\sift.exe -n "foo|bar" tests\fixtures\sample.txt
-.\sift.exe -i "foo" tests\fixtures\sample.txt
-.\sift.exe -o "[0-9]+" tests\fixtures\sample.txt
-powershell -ExecutionPolicy Bypass -File .\demo.ps1
+.\run.ps1
 ```
+
+Same command, custom usage:
+
+```powershell
+.\run.ps1 --help
+.\run.ps1 --ast "(cat|dog)+"
+.\run.ps1 -n "foo|bar" tests\fixtures\sample.txt
+.\run.ps1 -i "foo" tests\fixtures\sample.txt
+.\run.ps1 -o "[0-9]+" tests\fixtures\sample.txt
+```
+
+(From Command Prompt you can use `run.bat ...` with the same arguments.)

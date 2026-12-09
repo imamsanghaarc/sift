@@ -1,82 +1,40 @@
 # sift — regex engine + grep clone in C
 
-A C11 regex engine (parser → AST → matcher) and a `grep`-like CLI (`sift`). Single dependency: the C standard library.
+C11 regex engine (parser -> AST -> NFA/backtracking matchers) and a `grep`-like CLI (`sift`). Single dependency: the C standard library.
 
-## Build
+## Build / verify (Windows / MinGW, this environment)
 
-`make` is **not on PATH** in this environment (it exists at `E:\usr\bin\make.exe`). Use `.\build.bat` instead:
+- `make` is **not on PATH** here (it exists at `E:\usr\bin\make.exe`). Use `.\build.bat` as the default build.
+- `.\build.bat` compiles: `src\sift.c src\matcher.c src\ast.c src\parse.c src\search.c src\nfa.c` -> `sift.exe`.
+- Compiler flags (match `Makefile`): `-std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude`. Fix warnings; don't add deps/`getopt`.
+- Build artifacts (`*.o`, `*.exe`) are gitignored; do not commit them.
 
-```
-.\build.bat
-```
+Manual test/fuzz builds when not using `make` (include `src\nfa.c`):
+- Tests: `gcc -std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude tests\test_regex.c src\matcher.c src\ast.c src\parse.c src\search.c src\nfa.c -o tests\test_regex.exe` then `tests\test_regex.exe` (expected `OK (0 failures)`).
+- Fuzzer: `gcc -std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude tests\fuzz_parse.c src\matcher.c src\ast.c src\parse.c src\search.c src\nfa.c -o tests\fuzz_parse.exe` then `tests\fuzz_parse.exe` (expected `crashes=0`).
+- Differential (Python): `python tests\diff_test.py` (compares against Python `re`; known by-design mismatches remain: line/anchor/`\s`/`.` semantics differ because sift is line-oriented; script currently exits nonzero when mismatches are reported).
 
-This compiles `src/sift.c src/matcher.c src/ast.c src/parse.c src/search.c` into `sift.exe`.
+## Toolchain quirks
 
-Compiler flags (from `build.bat` and `Makefile`):
-```
--std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude
-```
+- ASan/UBSan are not available in this MinGW toolchain (`-lasan`/`-lubsan` missing), so `make asan` will fail to link.
+- On PowerShell, prefer `;` over `&&` for command chaining if compatibility matters.
 
-Build artifacts (`*.o`, `*.exe`) are gitignored. Don't commit them.
+## Source map (what actually matters)
 
-## Run tests
+- `include/regex.h` — public API (legacy `regex_match` + AST compile/print + opaque `Regex` search/find API + NFA accessors).
+- `src/parse.c` — recursive-descent parser; owns `struct Regex` (AST + compiled NFA) and compile/free/accessors.
+- `src/nfa.c` / `include/nfa.h` — Thompson NFA builder + simulator (Phase 8). Linear-time simulation; used by search when `regex_has_nfa()` is true.
+- `src/search.c` — Phase 5 AST backtracking matcher (`PosSet`) plus dispatch to NFA for `regex_find`/`regex_find_from`/`regex_match_at` when available.
+- `src/matcher.c` — legacy Phase 1-3 pointer matcher; `regex_match()` still uses this path (keeps old middle-`^`/`$` literal behavior). Don't break it.
+- `src/sift.c` — CLI (`sift`): manual argv parsing, file/stdin/recursive search, `--ast`, color/count/line-number/only-matching modes.
+- `tests/test_regex.c` — table-driven tests across phases (main correctness gate).
+- `tests/fuzz_parse.c` / `tests/diff_test.py` — parser fuzz + differential check vs Python `re`.
+- `plan.md` / `phases.txt` — design plan and phase log (docs, not executable truth).
 
-`make test` doesn't work without `make` on PATH. Run the test binary directly:
+## Repo conventions / gotchas
 
-```
-tests\test_regex.exe
-```
-
-Expected output: `OK (0 failures)`.
-
-## Run fuzzer
-
-```
-tests\fuzz_parse.exe
-```
-
-Expected output: `accepted=... rejected=... crashes=0`.
-
-## Differential test (vs Python `re`)
-
-```
-python tests\diff_test.py
-```
-
-Runs ~2000 generated cases comparing `sift` against Python's `re`. All mismatches are legitimate by-design differences (sift skips zero-length matches; `\s`, `.`, `^` newline semantics differ from Python by design).
-
-## Sanitizers
-
-ASan/UBSan are **not available** in this MinGW toolchain (`-lasan` / `-lubsan` not found). The `asan` Makefile target will fail to link. Use `-fanalyzer` static analysis instead if needed.
-
-## Phase tracking
-
-`phases.txt` is the phase log / build report. It was previously inaccurate (claimed Phase 6 was committed under a fake hash `a1b2c3d` that doesn't exist). Always verify against `git log` before assuming a phase is done.
-
-Completed phases (verified in git):
-- Phase 5 — `7d1151a` AST matcher with alternation and groups
-- Phase 6 — `06bead8` sift CLI (grep clone)
-- Phase 7 — `d9541ce` tests, fuzzing, sanitizers
-
-Not started: Phase 8 (Thompson NFA), Phase 9 (polish, docs, demo).
-
-## Source layout
-
-- `include/regex.h` — public API (legacy matcher + AST + opaque `Regex` + Phase 5 search API)
-- `src/sift.c` — CLI main
-- `src/matcher.c` — Phase 1-3 pointer matcher (legacy, kept working)
-- `src/ast.c` — Phase 4 AST constructors/printer/destructor
-- `src/parse.c` — Phase 4 recursive-descent parser
-- `src/search.c` — Phase 5 AST matcher (PosSet, leftmost-longest, zero-width guard)
-- `tests/test_regex.c` — table-driven unit tests for all phases
-- `tests/fuzz_parse.c` — Phase 7 parser fuzzer
-- `tests/diff_test.py` — Phase 7 differential test vs Python `re`
-- `tests/fixtures/sample.txt` — sample input
-
-## Repo conventions
-
-- C11, warnings-as-errors mindset (`-Wall -Wextra -Wpedantic`). Fix every warning.
-- Commit at the end of every phase. Never leave the repo broken.
-- `phases.txt` and `plan.md` live in the repo and double as design docs.
-- No external libraries. No `getopt` (parse argv manually for portability/learning).
-- Branch: `main`, pushed to `origin`.
+- `phases.txt` is useful context but has had stale/inaccurate entries before (and some encoding corruption). Verify phase/commit claims against `git log` before trusting or updating.
+- Current verified phase commits: Phase 6 `06bead8`, Phase 7 `d9541ce`, Phase 8 `f3a1ff2` (plus docs commits). Phase 9 is not done.
+- Preserve the opaque-`Regex` API boundary: parser/AST/NFA/CLI evolve behind it; avoid leaking internals into the CLI.
+- No external libraries. Keep changes small and compatible with the existing C11/MinGW setup.
+- Branch is `main` (tracks `origin/main`).

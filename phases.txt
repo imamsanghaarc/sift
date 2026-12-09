@@ -156,8 +156,34 @@ KNOWN ISSUES / NOTES
   - ASan/UBSan not available in this MinGW toolchain (per AGENTS.md).
 
 --------------------------------------------------------------------------------
+ PHASE 9 - Polish, docs, and demo
+--------------------------------------------------------------------------------
+Status        : DONE (docs/demo prepared)
+Date          : 2026-12-06
+
+GOAL
+  Make the project easy to build, understand, and demo.
+
+WHAT WAS DONE
+  - Added README.md (build/usage/supported syntax/design/testing/limits/notes).
+  - Added demo.ps1 (PowerShell demo script: --ast, combined regex, -i, -o, -v).
+  - Verified Makefile targets exist (all/test/asan/clean/run). `make` is not on
+    PATH in this MinGW/PowerShell environment and `make clean` requires `rm`;
+    build.bat is the verified build path here.
+  - Final clean build from scratch: .\build.bat -> Built sift.exe.
+  - Fresh-folder build check: copied repo (excluding .git/artifacts) to temp dir
+    and built successfully with build.bat.
+  - Tests: tests\test_regex.exe -> OK (0 failures).
+  - Fuzzer: tests\fuzz_parse.exe -> crashes=0.
+  - Demo script smoke run: powershell -ExecutionPolicy Bypass -File .\demo.ps1.
+
+NOTES
+  - ASan/UBSan unavailable in this MinGW toolchain (make asan cannot link).
+  - Differential test (tests/diff_test.py) has known by-design mismatches vs
+    Python re due to line-oriented/anchor/. /\s semantics.
+
+--------------------------------------------------------------------------------
  NEXT
 --------------------------------------------------------------------------------
-  Phase 9 - Polish, docs, and demo
-  Reference: plan.md, "Phase 9 - Polish, docs, and demo".
+  All planned phases (0-9) complete.
 ================================================================================

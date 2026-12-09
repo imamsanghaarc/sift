@@ -1,126 +1,441 @@
-# sift — a regex engine and grep clone in C
+# sift — Regex Engine and grep-like CLI in C
 
-`sift` is a small regular-expression engine written from scratch in C11, with a grep-like command-line tool.
-It uses no external regex libraries (only the C standard library).
+`sift` is a small regular-expression engine built from scratch in C11, plus a command-line search tool similar to `grep`.
 
-## Build
+It supports a practical subset of regex syntax, compiles patterns into an internal AST and Thompson NFA, and searches text line by line. The project uses **no external regex libraries** — only the C standard library.
+
+---
+
+## Presentation Summary
+
+- **Project:** `sift` (regex engine + CLI search tool)
+- **Language:** C11
+- **Core idea:** parse a regex pattern, compile it, then match it efficiently against text
+- **Main components:** parser, AST, Thompson NFA matcher, and CLI
+- **Why it matters:** demonstrates how real regex tools work internally (not just how to use them)
+- **Status:** complete through Phase 9 (engine, CLI, tests, docs, demo)
+
+---
+
+## What `sift` Does
+
+Given a pattern and input text, `sift` can:
+
+- find lines that match a regular expression
+- print matching line numbers
+- print only the matched text
+- count matches
+- invert matches (show non-matching lines)
+- search files or standard input
+- recursively search directories
+- show the parsed AST for a pattern (debug/learning view)
+
+Example:
+
+```powershell
+.\sift.exe -n "foo|bar" tests\fixtures\sample.txt
+```
+
+Output:
+
+```text
+2:foo and bar
+```
+
+---
+
+## Key Features
+
+- Regex engine implemented from scratch in C
+- Recursive-descent parser (pattern text -> AST)
+- Thompson NFA construction + simulation (linear-time matching path)
+- Leftmost-longest match behavior
+- Line-oriented search (like common grep workflows)
+- CLI flags: `-i`, `-v`, `-c`, `-n`, `-l`, `-o`, `-r`, `-h`, `--color=WHEN`
+- AST debug output: `--ast PATTERN`
+- Table-driven tests, parser fuzzer, and differential tests vs Python `re`
+
+---
+
+## Supported Regex Syntax
+
+| Syntax | Meaning | Example |
+|---|---|---|
+| `abc` | Literal characters | `abc` matches `abc` |
+| `.` | Any single character | `a.c` matches `abc` |
+| `^` | Start-of-line anchor | `^error:` |
+| `$` | End-of-line anchor | `world$` |
+| `*` | Zero or more repetitions | `ab*c` |
+| `+` | One or more repetitions | `ab+c` |
+| `?` | Zero or one repetition | `colou?r` |
+| `[abc]` | Character class | `[aeiou]` |
+| `[^abc]` | Negated character class | `[^0-9]` |
+| `[a-z]` | Character range | `[A-Za-z_]` |
+| `\.` `\(` `\)` etc. | Escaped metacharacter | `\.` matches `.` |
+| `\d` | Digit (`0-9`) | `\d+` |
+| `\w` | Word char (`A-Z`, `a-z`, `0-9`, `_`) | `\w+` |
+| `\s` | Whitespace (space, tab, CR, LF, FF, VT) | `\s+` |
+| `|` | Alternation (OR) | `cat|dog` |
+| `( ... )` | Grouping | `(ab)+` |
+
+### Not supported (by design / not implemented)
+
+- Backreferences (`\1`, etc.)
+- Lookahead/lookbehind
+- Non-regular PCRE extensions
+- Counted repetition (`{m}`, `{m,n}`)
+- Unicode/UTF-8 character classes (byte-oriented engine)
+
+---
+
+## Matching Semantics (Important)
+
+| Behavior | `sift` behavior |
+|---|---|
+| Matching mode | Leftmost match; longest match at that position |
+| Case sensitivity | Case-sensitive by default (`-i` for case-insensitive) |
+| Anchors | `^` and `$` are line anchors |
+| Input model | Line-oriented text processing |
+| Invalid pattern | Prints error and exits with code `2` |
+| Empty/zero-width cases | Handled explicitly to avoid infinite loops |
+
+---
+
+## How to Build
+
+### Windows (recommended in this environment)
 
 ```bat
 .\build.bat
 ```
 
-This produces `sift.exe` (MinGW/gcc). Compiler flags match the Makefile: `-std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude`.
+This compiles the project and produces `sift.exe`.
 
-On systems with `make` installed:
+### Make (where `make` is available)
 
 ```sh
 make
-./sift --help
 ```
 
-## Usage
+The Makefile provides targets such as `all`, `test`, `asan`, `clean`, and `run`.
+
+> Note: In this Windows/MinGW environment, `build.bat` is the verified build path.
+
+---
+
+## How to Run
+
+### Basic syntax
 
 ```text
 sift [OPTIONS] PATTERN [FILE...]
 ```
 
-Search each line of each `FILE` for `PATTERN`. With no file, or with `-`, read standard input.
+- If no file is given (or file is `-`), `sift` reads from standard input.
+- Exit codes:
+  - `0` = match found / lines selected
+  - `1` = no match
+  - `2` = error (invalid pattern, file error, bad arguments)
 
-Options:
+### Show help
 
-- `-i` case-insensitive match
-- `-v` invert match (print non-matching lines)
-- `-c` print only a count of matching lines
-- `-n` prefix line numbers
-- `-l` print only names of files with matches
-- `-o` print only the matched text, one match per line
-- `-r` recurse into directories
-- `-h` show help
-- `--color=WHEN` `always | auto | never` (default: `auto`)
-- `--ast PATTERN` print the parsed AST and exit (debug)
-
-Exit status: `0` = match selected, `1` = no match, `2` = error.
-
-## Examples
-
-```bat
-.\sift.exe "ab+c" tests\fixtures\sample.txt
-.\sift.exe -n "foo|bar" tests\fixtures\sample.txt
-.\sift.exe -i "foo" tests\fixtures\sample.txt
-.\sift.exe -o "[A-Za-z_][A-Za-z0-9_]*" src\sift.c
-.\sift.exe --ast "(ab|c)*d"
+```powershell
+.\sift.exe --help
 ```
 
-PowerShell demo script:
+---
+
+## CLI Options
+
+| Option | Description |
+|---|---|
+| `-i` | Case-insensitive matching |
+| `-v` | Invert match (print non-matching lines) |
+| `-c` | Print only the number of matching lines |
+| `-n` | Print line numbers |
+| `-l` | Print only file names containing matches |
+| `-o` | Print only the matched text (one match per line) |
+| `-r` | Recurse into directories |
+| `-h` | Show help |
+| `--color=WHEN` | Color output: `always`, `auto`, `never` |
+| `--ast PATTERN` | Print parsed AST for a pattern and exit |
+
+---
+
+## Usage Examples (with sample output)
+
+### 1) Search a file with line numbers
+
+```powershell
+.\sift.exe -n "foo|bar" tests\fixtures\sample.txt
+```
+
+Output:
+
+```text
+2:foo and bar
+```
+
+### 2) Case-insensitive search
+
+```powershell
+.\sift.exe -i "foo" tests\fixtures\sample.txt
+```
+
+Output:
+
+```text
+foo and bar
+FOO uppercase
+```
+
+### 3) Print only matched text (`-o`)
+
+```powershell
+.\sift.exe -o "[0-9]+" tests\fixtures\sample.txt
+```
+
+Output:
+
+```text
+123
+456
+```
+
+### 4) Count matching lines (`-c`)
+
+```powershell
+.\sift.exe -c "foo" tests\fixtures\sample.txt
+```
+
+Output:
+
+```text
+1
+```
+
+### 5) Invert match (`-v`)
+
+```powershell
+"cat`ndog`nfox" | .\sift.exe -v "cat|dog"
+```
+
+Output:
+
+```text
+fox
+```
+
+### 6) Anchor match (`^`)
+
+```powershell
+"error: file missing`ninfo: ok`nerror: bad input" | .\sift.exe "^error:"
+```
+
+Output:
+
+```text
+error: file missing
+error: bad input
+```
+
+### 7) Show the parsed AST (how the engine understands the pattern)
+
+```powershell
+.\sift.exe --ast "(cat|dog)+"
+```
+
+Output:
+
+```text
+PLUS
+  ALT
+    CAT
+      CHAR c
+      CAT
+        CHAR a
+        CHAR t
+    CAT
+      CHAR d
+      CAT
+        CHAR o
+        CHAR g
+```
+
+This is useful for explaining the project because it shows the internal structure produced by the parser.
+
+---
+
+## Demo (for presentation)
+
+A ready demo script is included:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\demo.ps1
 ```
 
-## Supported syntax
+The demo shows:
+- AST output
+- a combined regex using `*`, `+`, `.`, class, and `|`
+- case-insensitive matching (`-i`)
+- only-matching output (`-o`)
+- inverted matching (`-v`)
 
-| Syntax | Meaning | Example |
-|---|---|---|
-| `abc` | literal characters | `abc` matches `abc` |
-| `.` | any character (line-oriented input; sift reads lines) | `a.c` matches `abc` |
-| `^` | start of line anchor | `^foo` |
-| `$` | end of line anchor | `bar$` |
-| `*` | zero or more | `ab*c` matches `ac`, `abc` |
-| `+` | one or more | `ab+c` matches `abc`, `abbc` |
-| `?` | zero or one | `colou?r` matches `color`, `colour` |
-| `[abc]` | character class | `[aeiou]` |
-| `[^abc]` | negated class | `[^0-9]` |
-| `[a-z]` | range in class | `[A-Za-z_]` |
-| `\` | escape metacharacter / class escape | `\.` matches a literal dot |
-| `\d` `\w` `\s` | digit / word / whitespace class | `\d+` |
-| `|` | alternation | `cat|dog` |
-| `(...)` | grouping | `(ab)+` |
+---
 
-Notes:
-- Matching is leftmost-longest within a line.
-- Default is case-sensitive; `-i` enables case-insensitive matching.
-- Malformed patterns report an error and exit with status `2`.
-- `{n}` / `{n,m}` counted repetition is **not** implemented.
+## How `sift` Works (Internal Design)
 
-## Design
+`sift` is built as a small pipeline, not one big function:
 
-- `src/parse.c` — recursive-descent parser (regex text -> AST) and `Regex` compile/free.
-- `src/ast.c` — AST node constructors, debug printer, and destructor.
-- `src/nfa.c` — Thompson NFA builder + linear-time simulator (Phase 8 path).
-- `src/search.c` — search API; dispatches to NFA when available, with AST backtracking fallback.
-- `src/matcher.c` — legacy Phase 1-3 pointer matcher (kept for compatibility/tests).
-- `src/sift.c` — CLI: argument parsing, file/stdin/recursive search, output modes, `--ast`.
-- `include/regex.h` / `include/nfa.h` — public API and NFA types.
+1. **CLI (`src/sift.c`)**
+   - Parses command-line options and file arguments
+   - Reads input line-by-line (stdin/files/directories)
+   - Prints results (lines, counts, names, or matched spans)
 
-The regex engine is exposed through an opaque `Regex` API (`regex_compile` / `regex_find` / `regex_free` etc.), so the CLI does not depend on AST/NFA internals.
+2. **Parser (`src/parse.c`)**
+   - Uses recursive descent to parse the regex pattern
+   - Builds an Abstract Syntax Tree (AST) for the pattern
+   - Reports syntax errors for malformed patterns
 
-## Testing
+3. **AST (`src/ast.c`)**
+   - Defines the internal node types (literal, class, alternation, repetition, anchors, etc.)
+   - Supports debug printing (`--ast`) and memory cleanup
+
+4. **NFA compiler + simulator (`src/nfa.c`)**
+   - Converts the AST into a Thompson NFA (nondeterministic finite automaton)
+   - Simulates the NFA to find matches in linear time relative to input/pattern size
+   - Avoids catastrophic backtracking on pathological patterns like `(a+)+$`
+
+5. **Search layer (`src/search.c`)**
+   - Exposes a clean search API (`find` / `match at` / `search`)
+   - Uses the NFA path when available (with fallback support)
+
+6. **Legacy matcher (`src/matcher.c`)**
+   - Early pointer-based matcher kept for compatibility and learning history
+
+### Why the AST + NFA design is good
+
+- The parser, data structure, and matcher are separated (easy to test and extend)
+- The CLI does not depend on internal AST/NFA details (opaque `Regex` API)
+- The NFA gives predictable performance for difficult regex cases
+
+---
+
+## Project Structure
+
+```text
+.
+├── include/
+│   ├── regex.h        # Public regex API (opaque Regex, compile/search/match)
+│   └── nfa.h          # NFA structures/functions (internal engine)
+├── src/
+│   ├── sift.c         # CLI (argument parsing, file I/O, output modes)
+│   ├── parse.c        # Recursive-descent parser + Regex compile/free
+│   ├── ast.c          # AST construction/printing/free
+│   ├── nfa.c          # Thompson NFA build + simulation
+│   ├── search.c       # Search API and NFA dispatch
+│   └── matcher.c      # Legacy matcher (early phases)
+├── tests/
+│   ├── test_regex.c   # Table-driven unit tests
+│   ├── fuzz_parse.c   # Parser fuzz test
+│   ├── diff_test.py   # Differential tests vs Python re
+│   └── fixtures/      # Sample test input
+├── build.bat          # Windows build script
+├── Makefile           # Make targets (all/test/clean/run/asan)
+├── demo.ps1           # Presentation/demo script
+├── plan.md            # Project plan (phases)
+├── phases.txt         # Phase log / implementation record
+└── README.md          # Project documentation (this file)
+```
+
+---
+
+## Testing and Validation
+
+This project was validated with multiple layers of testing:
+
+### 1) Unit tests (main correctness gate)
 
 ```bat
 gcc -std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude tests\test_regex.c src\matcher.c src\ast.c src\parse.c src\search.c src\nfa.c -o tests\test_regex.exe
 tests\test_regex.exe
+```
 
+Expected result:
+
+```text
+OK (0 failures)
+```
+
+### 2) Parser fuzzing (crash/robustness check)
+
+```bat
 gcc -std=c11 -Wall -Wextra -Wpedantic -g -O0 -Iinclude tests\fuzz_parse.c src\matcher.c src\ast.c src\parse.c src\search.c src\nfa.c -o tests\fuzz_parse.exe
 tests\fuzz_parse.exe
+```
 
+Expected result includes:
+
+```text
+crashes=0
+```
+
+### 3) Differential tests vs Python `re`
+
+```bat
 python tests\diff_test.py
 ```
 
-Expected: unit tests print `OK (0 failures)`; fuzzer reports `crashes=0`.
+This compares behavior against Python's `re` on generated cases. Some mismatches are expected due to intentional semantic differences (line-oriented matching / anchor behavior).
 
-`tests/diff_test.py` compares sift with Python `re`. Remaining mismatches are by-design differences from sift's line-oriented matching/anchor semantics.
+### 4) Manual CLI/demo validation
+
+```bat
+.\build.bat
+powershell -ExecutionPolicy Bypass -File .\demo.ps1
+```
+
+---
 
 ## Limitations
 
-- No backreferences, lookaround, or other non-regular PCRE features.
-- The legacy/backtracking path is exponential in the worst case; the main compiled search path uses a Thompson NFA for linear-time matching.
-- Byte-oriented matching (no Unicode/UTF-8 character classes).
-- No counted repetition (`{m,n}`) and no capture-group API.
+- Not a full PCRE engine (regular-expression subset only)
+- No backreferences or lookaround features
+- No `{m,n}` counted repetition syntax
+- Byte-oriented (not Unicode-aware)
+- Line-based CLI behavior differs from some Python `re` multiline behaviors
 
-## What I learned
+---
 
-- A small regex engine is much easier to extend when parsing, representation (AST), and matching are separate modules.
-- The opaque `Regex` API let me replace the matcher (backtracking AST -> Thompson NFA) without rewriting the CLI.
-- Leftmost-longest matching and zero-width cases (`*`/empty matches) need explicit rules, not ad-hoc fixes.
-- Differential testing against Python `re` is useful, but only after defining which semantics intentionally differ.
-- “Done” for a C project includes build scripts, tests, and docs — not just code that works once.
+## Future Improvements
+
+- Add counted repetition (`{m,n}`)
+- Add more regex escapes and character classes
+- Add capture groups / match extraction API
+- Improve Unicode/UTF-8 support
+- Add performance benchmarks and CI workflow
+- Package release builds for multiple platforms
+
+---
+
+## What I Learned
+
+- Building a regex engine becomes manageable when split into parser, AST, and matcher layers.
+- A clean API boundary makes major internals changes safer (backtracking matcher -> Thompson NFA).
+- Correct regex behavior depends on clear semantics (especially anchors, empty matches, and greedy matching).
+- Testing is essential for language tools: unit tests, fuzzing, and differential comparisons catch different kinds of bugs.
+- Good tooling/documentation (build scripts, demos, README) is part of making the project usable and presentable.
+
+---
+
+## Quick Demo Commands (Copy/Paste)
+
+```powershell
+.\build.bat
+.\sift.exe --help
+.\sift.exe --ast "(cat|dog)+"
+.\sift.exe -n "foo|bar" tests\fixtures\sample.txt
+.\sift.exe -i "foo" tests\fixtures\sample.txt
+.\sift.exe -o "[0-9]+" tests\fixtures\sample.txt
+powershell -ExecutionPolicy Bypass -File .\demo.ps1
+```

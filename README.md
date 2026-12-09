@@ -297,19 +297,21 @@ This is useful for explaining the project because it shows the internal structur
 
 Run:
 
-```powershell
+`powershell
 .\run.ps1
-```
+`
 
-When no CLI arguments are passed, `run.ps1` launches a small OpenTUI app (`ui/sift-ui.mjs`) where you can:
-- type a regex pattern in an input box
+When no CLI arguments are passed, un.ps1 launches a small OpenTUI app (ui/sift-ui.mjs) where you can:
+- type a regex pattern live
+- type sample text live to test against
 - see a **plain-English explanation** of what the pattern means (audience-friendly)
-- see live parse status (valid/invalid)
-- see the parsed AST produced by `sift.exe --ast <pattern>`
-- see a live match preview on sample text
+- see a **step-by-step breakdown** of the regex
+- see a **""Why it matches""** explanation (or why it doesn't)
+- get **friendly error explanations** for invalid regex syntax
+- pick preset demo patterns (arrow keys + Enter)
+- see the parsed AST produced by sift.exe --ast <pattern>
 
-This is useful for a GALA demo because it shows the parser working interactively and explains regex in human language.
-
+This is designed for a live GALA demo (no pre-recorded flow required).
 ## Demo (for presentation)
 
 A ready non-interactive demo script is also included:

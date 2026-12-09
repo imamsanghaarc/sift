@@ -111,9 +111,9 @@ Output:
 
 This single command:
 - builds `sift.exe` (via `build.bat`)
-- runs the full demo automatically (when no arguments are passed)
+- launches the **OpenTUI** interface (when no arguments are passed) so you can type a regex and see it parsed live (AST)
 
-Use the same command to run any `sift` query:
+Use the same command to run any `sift` query directly (no UI):
 
 ```powershell
 .\run.ps1 --help
@@ -129,6 +129,8 @@ run.bat
 run.bat --help
 run.bat -n "foo|bar" tests\fixtures\sample.txt
 ```
+
+> UI mode uses `@opentui/core`. The launcher uses Bun (`bun` if installed, otherwise `npx -y bun`) because OpenTUI native runtime is Bun-first. Node/npm are still used to install UI dependencies on first launch.
 
 ### Build only (optional)
 
@@ -291,9 +293,24 @@ This is useful for explaining the project because it shows the internal structur
 
 ---
 
+## OpenTUI UI (interactive regex parsing)
+
+Run:
+
+```powershell
+.\run.ps1
+```
+
+When no CLI arguments are passed, `run.ps1` launches a small OpenTUI app (`ui/sift-ui.mjs`) where you can:
+- type a regex pattern in an input box
+- see live parse status (valid/invalid)
+- see the parsed AST produced by `sift.exe --ast <pattern>`
+
+This is useful for a GALA demo because it shows the parser working interactively.
+
 ## Demo (for presentation)
 
-A ready demo script is included:
+A ready non-interactive demo script is also included:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\demo.ps1

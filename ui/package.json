@@ -1,8 +1,0 @@
-{
-  "name": "sift-ui",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@opentui/core": "0.9.17"
-  }
-}

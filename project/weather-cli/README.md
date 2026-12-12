@@ -4,7 +4,7 @@ Implementation of the Weather CLI. Full documentation — quick start, controls,
 configuration, architecture, and troubleshooting — lives in the
 [repository README](../../README.md).
 
-## Run from the repository root
+## Run from this folder or the repository root
 
 ```powershell
 .\run.cmd "London"

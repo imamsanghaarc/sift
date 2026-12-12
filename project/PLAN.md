@@ -116,7 +116,8 @@ per-day log.
 **Post-plan addition (2026-12-12):** Added a one-command build-and-run entry point
 (`run.cmd` / `run.ps1`) with dependency checks, stale-build detection, runtime DLL
 staging, and `.env` API-key support. The canonical documentation is now the root
-`README.md`; the nested README points to it.
+`README.md`; the nested README points to it. A folder-local `project\run.cmd`
+shortcut makes the same command work from the `project\` directory.
 
 ---
 

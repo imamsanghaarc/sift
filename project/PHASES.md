@@ -133,3 +133,18 @@
   - The default PowerShell execution policy blocks `.ps1` scripts; `run.cmd` handles this with `-ExecutionPolicy Bypass`.
   - The README initially suggested calling `.\run.ps1` directly without mentioning the execution policy; corrected to recommend `run.cmd` and document the bypass form.
 - **What was used:** PowerShell 5.1, `cmd.exe`, gcc, shell smoke tests, write/edit tools.
+
+## Phase 9
+
+- **Time:** 16:26:23
+- **Day:** 9
+- **Date:** 2026-12-12
+- **Phase name:** Phase 9 – Folder-local runner shortcut
+- **What was done:**
+  - Added `project\run.cmd`, a small wrapper that forwards arguments to the root `run.ps1`.
+  - The single command `.\run.cmd "London"` now also works when the terminal is inside `project\`, not only at the repository root.
+  - Updated the root README and the nested README to document both locations.
+- **Errors faced:**
+  - `run.cmd` was not recognized when the terminal was in `project\` because the runner lived at the repository root; fixed with the folder-local wrapper.
+  - Verified both plain `run.cmd` in `cmd.exe` and `.\run.cmd` in PowerShell.
+- **What was used:** `cmd.exe`, PowerShell 5.1, write/edit tools.

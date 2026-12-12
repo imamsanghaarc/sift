@@ -47,6 +47,10 @@ Get a free key at <https://home.openweathermap.org/api_keys>. You can also set
 The first run compiles the project automatically. Later runs reuse the existing
 binary unless a source file has changed.
 
+Already inside the `project\` folder? The same command works there too — that
+folder contains a small wrapper that invokes the runner at the repository root.
+From the repository root you can also use `cd project` first if you prefer.
+
 > `run.cmd` is the recommended entry point because it works in both PowerShell
 > and Command Prompt and bypasses PowerShell execution-policy restrictions. The
 > underlying runner is `run.ps1`; if your execution policy allows scripts, use
@@ -174,6 +178,7 @@ sift/
 ├── run.ps1                     Build, dependency, and launch logic
 ├── README.md                   This file
 └── project/
+    ├── run.cmd                 Runner shortcut for this folder
     ├── PLAN.md                 Original project plan and decisions
     ├── PHASES.md               Day-by-day implementation log
     └── weather-cli/

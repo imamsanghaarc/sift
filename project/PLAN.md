@@ -113,6 +113,11 @@ Steps (from the OpenTUI C docs example):
 payload, and build/run docs live in `weather-cli/README.md`. See `PHASES.md` for the
 per-day log.
 
+**Post-plan addition (2026-12-12):** Added a one-command build-and-run entry point
+(`run.cmd` / `run.ps1`) with dependency checks, stale-build detection, runtime DLL
+staging, and `.env` API-key support. The canonical documentation is now the root
+`README.md`; the nested README points to it.
+
 ---
 
 ## Phase 5: Open items to confirm

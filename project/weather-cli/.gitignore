@@ -6,3 +6,6 @@
 # Originals live in deps/libcurl/ and node_modules/@opentui/core-win32-x64/.
 /libcurl-x64.dll
 /opentui.dll
+
+# Local API key
+/.env

@@ -114,3 +114,22 @@
   - Wind was rendered as m/s while labeled km/h; converted at parse time.
   - PowerShell reports native stderr output as `NativeCommandError` inside pipelines (cosmetic, does not affect the program).
 - **What was used:** gcc, PowerShell, `@opentui/core-win32-x64`, libcurl, cJSON, a temporary C test harness in the OpenCode temp directory, write/edit tools.
+
+## Phase 8
+
+- **Time:** 16:22:52
+- **Day:** 8
+- **Date:** 2026-12-12
+- **Phase name:** Phase 8 – Single-command runner and repository documentation
+- **What was done:**
+  - Added root `run.ps1`: locates `gcc`, restores the OpenTUI npm package when missing, validates vendored dependencies, rebuilds only when sources are newer, stages both runtime DLLs, loads the API key, and launches the TUI.
+  - Added `run.cmd` as the one-command entry point for both PowerShell and Command Prompt; it invokes `run.ps1` with `-ExecutionPolicy Bypass`.
+  - Added runner switches: `-Rebuild`, `-Clean`, `-BuildOnly`, and `-Help`.
+  - Added `.env` support: `WEATHER_API_KEY` is read from the environment first, then `project\weather-cli\.env`, then the repository-root `.env`.
+  - Added `project/weather-cli/.env.example`, updated `.gitignore` files to exclude `.env`, and replaced the nested README with a short pointer to the root documentation.
+  - Rewrote the root `README.md` as the canonical project document: quick start, runner behavior, features, usage, configuration, architecture, structure, manual build, and troubleshooting.
+- **Errors faced:**
+  - The runner parsed `WEATHER_API_KEY` from `.env` but did not export it to the child process, so the app still reported a missing key; fixed by assigning `$env:WEATHER_API_KEY` before launch.
+  - The default PowerShell execution policy blocks `.ps1` scripts; `run.cmd` handles this with `-ExecutionPolicy Bypass`.
+  - The README initially suggested calling `.\run.ps1` directly without mentioning the execution policy; corrected to recommend `run.cmd` and document the bypass form.
+- **What was used:** PowerShell 5.1, `cmd.exe`, gcc, shell smoke tests, write/edit tools.

@@ -283,17 +283,7 @@ foreach ($envFile in $envCandidates) {
 }
 
 if ([string]::IsNullOrWhiteSpace($apiKey)) {
-    Stop-Runner @"
-WEATHER_API_KEY is not set.
-
-Set it for this PowerShell session:
-  `$env:WEATHER_API_KEY = "your-key"
-
-Or copy project\weather-cli\.env.example to project\weather-cli\.env
-and put your key in it.
-
-Get a free key at https://home.openweathermap.org/api_keys
-"@
+    Write-Detail "No WEATHER_API_KEY found; the app will use its built-in fallback key."
 }
 
 # ---------------------------------------------------------------------------

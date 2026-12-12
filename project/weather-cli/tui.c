@@ -102,17 +102,28 @@ int tui_run(const char *api_key, const char *initial_city) {
     CHECK(ot_scene_move_node(context, &label, &box, 0));
 
     for (;;) {
-        WeatherData *w = fetch_weather(city, api_key);
-        if (!w) {
-            fprintf(stderr, "failed to fetch weather for %s\n", city);
-            if (!shown) goto cleanup;
-        } else {
-            if (!show_weather(context, &session, &label, w)) {
-                free(w);
-                goto cleanup;
-            }
-            free(w);
+        /* On the very first iteration, if no city was provided, open the UI
+         * with a blank card so the user can type a city and press Enter. */
+        if (city[0] == '\0' && !shown) {
+            WeatherData blank = {0};
+            snprintf(blank.city, sizeof(blank.city), "Weather CLI");
+            snprintf(blank.description, sizeof(blank.description),
+                     "Type a city and press Enter");
+            if (!show_weather(context, &session, &label, &blank)) goto cleanup;
             shown = 1;
+        } else {
+            WeatherData *w = fetch_weather(city, api_key);
+            if (!w) {
+                fprintf(stderr, "failed to fetch weather for %s\n", city);
+                if (!shown) goto cleanup;
+            } else {
+                if (!show_weather(context, &session, &label, w)) {
+                    free(w);
+                    goto cleanup;
+                }
+                free(w);
+                shown = 1;
+            }
         }
 
         char line[128];

@@ -242,10 +242,8 @@ if ($BuildOnly) {
 # ---------------------------------------------------------------------------
 # City + API key
 # ---------------------------------------------------------------------------
-if ([string]::IsNullOrWhiteSpace($City)) {
-    Show-Usage
-    exit 1
-}
+# City is optional. When omitted, the TUI opens with a blank prompt so the
+# user can type a city and press Enter to fetch it.
 
 function Read-DotEnvValue {
     param(

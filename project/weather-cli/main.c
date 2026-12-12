@@ -3,11 +3,9 @@
 #include "tui.h"
 
 int main(int argc, char *argv[]) {
-    if (argc < 2) {
-        fprintf(stderr, "usage: weather-cli \"CityName\"\n");
-        return 1;
-    }
-    const char *city = argv[1];
+    /* City is optional. When omitted, the TUI opens with a blank prompt so
+     * the user can type a city and press Enter to fetch it. */
+    const char *city = argc >= 2 ? argv[1] : "";
 
     const char *api_key = getenv("WEATHER_API_KEY");
     if (!api_key || api_key[0] == '\0') {

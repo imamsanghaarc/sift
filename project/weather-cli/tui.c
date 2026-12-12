@@ -7,6 +7,32 @@
 #include "utils.h"
 #include "opentui.h"
 
+#if defined(_WIN32) || defined(__CYGWIN__)
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0600
+#endif
+#ifndef WINVER
+#define WINVER 0x0600
+#endif
+/* Manual declarations to avoid header/include-order issues with MinGW. */
+typedef void* HANDLE;
+#define INVALID_HANDLE_VALUE ((HANDLE)-1)
+typedef short SHORT;
+typedef unsigned short WORD;
+typedef struct { SHORT X, Y; } COORD;
+typedef struct { SHORT Left, Top, Right, Bottom; } SMALL_RECT;
+typedef struct {
+    COORD dwSize;
+    COORD dwCursorPosition;
+    WORD wAttributes;
+    SMALL_RECT srWindow;
+    COORD dwMaximumWindowSize;
+} CONSOLE_SCREEN_BUFFER_INFO;
+int __stdcall GetConsoleScreenBufferInfo(HANDLE, CONSOLE_SCREEN_BUFFER_INFO*);
+HANDLE __stdcall GetStdHandle(unsigned long);
+#define STD_OUTPUT_HANDLE ((unsigned long)0xFFFFFFF5)
+#endif
+
 #define RECORD(type) .struct_size = sizeof(type), .abi_version = OT_CONTEXT_ABI_VERSION
 #define CHECK(call) do { if (!check(#call, (call))) goto cleanup; } while (0)
 
@@ -55,6 +81,26 @@ static void strip_newline(char *s) {
     while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r')) s[--n] = '\0';
 }
 
+/* Detect actual terminal dimensions using the Windows console API.
+ * Returns width and height in terminal cells via out_width / out_height.
+ * Returns 1 on success, 0 on failure. */
+static int detect_terminal_size(uint32_t *out_width, uint32_t *out_height) {
+#if defined(_WIN32) || defined(__CYGWIN__)
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (hOut == INVALID_HANDLE_VALUE) return 0;
+    if (!GetConsoleScreenBufferInfo(hOut, &csbi)) return 0;
+    /* Use the visible window dimensions, not the buffer size. */
+    *out_width = (uint32_t)(csbi.srWindow.Right - csbi.srWindow.Left + 1);
+    *out_height = (uint32_t)(csbi.srWindow.Bottom - csbi.srWindow.Top + 1);
+    return 1;
+#else
+    (void)out_width;
+    (void)out_height;
+    return 0;
+#endif
+}
+
 int tui_run(const char *api_key, const char *initial_city) {
     int result = 1;
     ot_context *context = NULL;
@@ -73,6 +119,12 @@ int tui_run(const char *api_key, const char *initial_city) {
         strncpy(city, initial_city, sizeof(city) - 1);
     }
 
+    /* Detect actual terminal dimensions so the UI fills the whole viewport. */
+    uint32_t term_width = 80, term_height = 24;
+    if (!detect_terminal_size(&term_width, &term_height)) {
+        fprintf(stderr, "notice: could not detect terminal size, using 80x24 fallback\n");
+    }
+
     const ot_context_options owner = {
         RECORD(ot_context_options), .object_capacity = 24, .render_cells_max = 1920,
     };
@@ -80,7 +132,10 @@ int tui_run(const char *api_key, const char *initial_city) {
         RECORD(ot_session_options), .chunk_size = 4096, .span_capacity = 6, .max_bytes = 32768,
     };
     const ot_session_renderer_options renderer = {
-        RECORD(ot_session_renderer_options), .width = 80, .height = 24, .remote = 1,
+        RECORD(ot_session_renderer_options),
+        .width = term_width,
+        .height = term_height,
+        .remote = 0, /* OT_SESSION_REMOTE_AUTO: inherit local terminal environment */
     };
 
     CHECK(ot_context_create(&owner, &context));
@@ -189,8 +244,9 @@ int tui_run(const char *api_key, const char *initial_city) {
     }
 
     for (;;) {
-        printf("\n> ");
-        fflush(stdout);
+        /* NOTE: We no longer use printf("\n> ") here because raw stdout writes
+         * between OpenTUI frames corrupt cursor positioning and full-screen
+         * layout. The input prompt is already shown inside the UI. */
         if (!fgets(input_buf, sizeof(input_buf), stdin)) break;
 
         strip_newline(input_buf);

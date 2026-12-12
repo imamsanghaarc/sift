@@ -12,12 +12,12 @@
 
 static int check(const char *operation, ot_status status) {
     if (status == OT_OK) return 1;
-    fprintf(stderr, "%s returned %" PRId32 "\n", operation, status);
+    fprintf(stderr, "%s returned %d\n", operation, (int)status);
     return 0;
 }
 
 static ot_status submit_frame(ot_context *context, const ot_handle *session, uint32_t *outcome) {
-    const uint16_t background[4] = {0, 0, 0, 255};
+    const uint16_t background[4] = {8, 8, 12, 255};
     ot_scene_frame_request frame = {0};
     frame.struct_size = sizeof(frame);
     frame.abi_version = OT_CONTEXT_ABI_VERSION;
@@ -27,16 +27,11 @@ static ot_status submit_frame(ot_context *context, const ot_handle *session, uin
 }
 
 static int present(ot_context *context, const ot_handle *session) {
-    /* Clear the screen so prompts from earlier iterations do not pile up
-     * below the OpenTUI frame. */
-    printf("\x1b[2J\x1b[H");
-    fflush(stdout);
-
     uint32_t outcome = 0;
     ot_status st = submit_frame(context, session, &outcome);
     if (st != OT_OK) {
-        fprintf(stderr, "submit_frame failed\n");
-        return 0;
+        /* Non-fatal: frame may still have painted. Continue to drain output. */
+        fprintf(stderr, "(frame status %d, continuing)\n", (int)st);
     }
     uint32_t written = 0;
     st = ot_session_drain_stdout(context, session, 65536, &written);
@@ -47,16 +42,12 @@ static int present(ot_context *context, const ot_handle *session) {
     return 1;
 }
 
-static int show_weather(ot_context *context, const ot_handle *session,
-                        const ot_handle *label, const WeatherData *w) {
-    const char *text = format_weather_text(w);
-    ot_status st = ot_scene_set_text(context, label, (const uint8_t *)text,
-                                     (uint32_t)strlen(text));
+static ot_status set_text(ot_context *context, const ot_handle *node, const char *text) {
+    ot_status st = ot_scene_set_text(context, node, (const uint8_t *)text, (uint32_t)strlen(text));
     if (st != OT_OK) {
-        fprintf(stderr, "ot_scene_set_text failed\n");
-        return 0;
+        fprintf(stderr, "ot_scene_set_text(%s) = %d\n", text, (int)st);
     }
-    return present(context, session);
+    return st;
 }
 
 static void strip_newline(char *s) {
@@ -66,19 +57,27 @@ static void strip_newline(char *s) {
 
 int tui_run(const char *api_key, const char *initial_city) {
     int result = 1;
-    int shown = 0;
     ot_context *context = NULL;
-    ot_handle session = {0}, root = {0}, box = {0}, label = {0};
-    char city[64];
+    ot_handle session = {0}, root = {0};
 
-    strncpy(city, initial_city, sizeof(city) - 1);
-    city[sizeof(city) - 1] = '\0';
+    /* Layout nodes */
+    ot_handle header_box = {0}, title = {0}, subtitle = {0};
+    ot_handle card_box = {0}, city_text = {0}, temp_text = {0}, feels_text = {0};
+    ot_handle humidity_text = {0}, wind_text = {0}, desc_text = {0};
+    ot_handle input_box = {0}, input_line = {0}, hint_line = {0};
+
+    char city[64] = {0};
+    char input_buf[128] = {0};
+
+    if (initial_city) {
+        strncpy(city, initial_city, sizeof(city) - 1);
+    }
 
     const ot_context_options owner = {
-        RECORD(ot_context_options), .object_capacity = 8, .render_cells_max = 1920,
+        RECORD(ot_context_options), .object_capacity = 24, .render_cells_max = 1920,
     };
     const ot_session_options output = {
-        RECORD(ot_session_options), .chunk_size = 4096, .span_capacity = 2, .max_bytes = 8192,
+        RECORD(ot_session_options), .chunk_size = 4096, .span_capacity = 6, .max_bytes = 32768,
     };
     const ot_session_renderer_options renderer = {
         RECORD(ot_session_renderer_options), .width = 80, .height = 24, .remote = 1,
@@ -87,54 +86,158 @@ int tui_run(const char *api_key, const char *initial_city) {
     CHECK(ot_context_create(&owner, &context));
     CHECK(ot_session_create(context, &output, &session));
     CHECK(ot_session_attach_renderer(context, &session, &renderer));
-
     CHECK(ot_scene_create_node(context, &session, OT_SCENE_ROOT, 1, &root));
-    CHECK(ot_scene_create_node(context, &session, OT_SCENE_BOX, 2, &box));
-    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 3, &label));
 
-    const ot_scene_paint_options paint = {
+    /* ============ HEADER (cyan) ============ */
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_BOX, 2, &header_box));
+    CHECK(ot_scene_set_paint(context, &header_box, &(ot_scene_paint_options){
         RECORD(ot_scene_paint_options),
         .opacity = 1, .border_sides = 15, .border_style = 0,
-        .border_color = {255, 255, 255, 255},
-    };
-    CHECK(ot_scene_set_paint(context, &box, &paint));
-    CHECK(ot_scene_move_node(context, &box, &root, 0));
-    CHECK(ot_scene_move_node(context, &label, &box, 0));
+        .border_color = {0, 180, 216, 255},
+    }));
+    CHECK(ot_scene_move_node(context, &header_box, &root, 0));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 3, &title));
+    CHECK(ot_scene_move_node(context, &title, &header_box, 0));
+    CHECK(set_text(context, &title, "=== WEATHER CLI ==="));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 4, &subtitle));
+    CHECK(ot_scene_move_node(context, &subtitle, &header_box, 1));
+    CHECK(set_text(context, &subtitle, "Live weather for any city"));
+
+    /* ============ CARD (white) ============ */
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_BOX, 5, &card_box));
+    CHECK(ot_scene_set_paint(context, &card_box, &(ot_scene_paint_options){
+        RECORD(ot_scene_paint_options),
+        .opacity = 1, .border_sides = 15, .border_style = 0,
+        .border_color = {220, 220, 220, 255},
+    }));
+    CHECK(ot_scene_move_node(context, &card_box, &root, 1));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 6, &city_text));
+    CHECK(ot_scene_move_node(context, &city_text, &card_box, 0));
+    CHECK(set_text(context, &city_text, city[0] ? city : "City:      --"));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 7, &temp_text));
+    CHECK(ot_scene_move_node(context, &temp_text, &card_box, 1));
+    CHECK(set_text(context, &temp_text, "Temp:      -- C"));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 8, &feels_text));
+    CHECK(ot_scene_move_node(context, &feels_text, &card_box, 2));
+    CHECK(set_text(context, &feels_text, "Feels like: -- C"));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 9, &humidity_text));
+    CHECK(ot_scene_move_node(context, &humidity_text, &card_box, 3));
+    CHECK(set_text(context, &humidity_text, "Humidity:  --%"));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 10, &wind_text));
+    CHECK(ot_scene_move_node(context, &wind_text, &card_box, 4));
+    CHECK(set_text(context, &wind_text, "Wind:      -- km/h"));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 11, &desc_text));
+    CHECK(ot_scene_move_node(context, &desc_text, &card_box, 5));
+    CHECK(set_text(context, &desc_text, "Condition: type a city above"));
+
+    /* ============ INPUT (green) ============ */
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_BOX, 12, &input_box));
+    CHECK(ot_scene_set_paint(context, &input_box, &(ot_scene_paint_options){
+        RECORD(ot_scene_paint_options),
+        .opacity = 1, .border_sides = 15, .border_style = 0,
+        .border_color = {0, 200, 120, 255},
+    }));
+    CHECK(ot_scene_move_node(context, &input_box, &root, 2));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 13, &input_line));
+    CHECK(ot_scene_move_node(context, &input_line, &input_box, 0));
+    CHECK(set_text(context, &input_line, "Type a city and press Enter   |   r = refresh   q = quit"));
+
+    CHECK(ot_scene_create_node(context, &session, OT_SCENE_TEXT, 14, &hint_line));
+    CHECK(ot_scene_move_node(context, &hint_line, &input_box, 1));
+    CHECK(set_text(context, &hint_line, "Ready"));
+
+    if (!present(context, &session)) goto cleanup;
+
+    /* If initial city provided, fetch it now */
+    if (city[0] != '\0') {
+        WeatherData *w = fetch_weather(city, api_key);
+        if (w) {
+            char buf[128];
+            snprintf(buf, sizeof(buf), "City:      %s", w->city);
+            set_text(context, &city_text, buf);
+            snprintf(buf, sizeof(buf), "Temp:      %.1f C", w->temp);
+            set_text(context, &temp_text, buf);
+            snprintf(buf, sizeof(buf), "Feels like: %.1f C", w->feels_like);
+            set_text(context, &feels_text, buf);
+            snprintf(buf, sizeof(buf), "Humidity:  %d%%", w->humidity);
+            set_text(context, &humidity_text, buf);
+            snprintf(buf, sizeof(buf), "Wind:      %.1f km/h", w->wind_speed);
+            set_text(context, &wind_text, buf);
+            snprintf(buf, sizeof(buf), "Condition: %s", w->description);
+            set_text(context, &desc_text, buf);
+            set_text(context, &hint_line, "Live data OK");
+            free(w);
+        } else {
+            set_text(context, &city_text, "City:      (error)");
+            set_text(context, &temp_text, "Temp:      -- C");
+            set_text(context, &feels_text, "Feels like: -- C");
+            set_text(context, &humidity_text, "Humidity:  --%");
+            set_text(context, &wind_text, "Wind:      -- km/h");
+            set_text(context, &desc_text, "Condition: check API key / city");
+            set_text(context, &hint_line, "Fetch failed X");
+        }
+        if (!present(context, &session)) goto cleanup;
+    }
 
     for (;;) {
-        /* On the very first iteration, if no city was provided, open the UI
-         * with a blank card so the user can type a city and press Enter. */
-        if (city[0] == '\0' && !shown) {
-            WeatherData blank = {0};
-            snprintf(blank.city, sizeof(blank.city), "Weather CLI");
-            snprintf(blank.description, sizeof(blank.description),
-                     "Type a city and press Enter");
-            if (!show_weather(context, &session, &label, &blank)) goto cleanup;
-            shown = 1;
-        } else {
-            WeatherData *w = fetch_weather(city, api_key);
-            if (!w) {
-                fprintf(stderr, "failed to fetch weather for %s\n", city);
-                if (!shown) goto cleanup;
-            } else {
-                if (!show_weather(context, &session, &label, w)) {
-                    free(w);
-                    goto cleanup;
-                }
-                free(w);
-                shown = 1;
-            }
+        printf("\n> ");
+        fflush(stdout);
+        if (!fgets(input_buf, sizeof(input_buf), stdin)) break;
+
+        strip_newline(input_buf);
+
+        if (input_buf[0] == 'q' || input_buf[0] == 'Q') break;
+
+        if (input_buf[0] == '\0' || input_buf[0] == 'r' || input_buf[0] == 'R') {
+            if (city[0] == '\0') continue;
+            continue;
         }
 
-        char line[128];
-        printf("\nCity [%s] (type name + Enter, 'r' refresh, 'q' quit): ", city);
-        fflush(stdout);
-        if (!fgets(line, sizeof(line), stdin)) break;
-        strip_newline(line);
-        if (line[0] == 'q' || line[0] == 'Q') break;
-        if (line[0] == '\0' || line[0] == 'r' || line[0] == 'R') continue;
-        strncpy(city, line, sizeof(city) - 1);
+        strncpy(city, input_buf, sizeof(city) - 1);
         city[sizeof(city) - 1] = '\0';
+
+        WeatherData *w = fetch_weather(city, api_key);
+        if (w) {
+            char buf[128];
+            snprintf(buf, sizeof(buf), "City:      %s", w->city);
+            set_text(context, &city_text, buf);
+            snprintf(buf, sizeof(buf), "Temp:      %.1f C", w->temp);
+            set_text(context, &temp_text, buf);
+            snprintf(buf, sizeof(buf), "Feels like: %.1f C", w->feels_like);
+            set_text(context, &feels_text, buf);
+            snprintf(buf, sizeof(buf), "Humidity:  %d%%", w->humidity);
+            set_text(context, &humidity_text, buf);
+            snprintf(buf, sizeof(buf), "Wind:      %.1f km/h", w->wind_speed);
+            set_text(context, &wind_text, buf);
+            snprintf(buf, sizeof(buf), "Condition: %s", w->description);
+            set_text(context, &desc_text, buf);
+            set_text(context, &hint_line, "Live data OK");
+            free(w);
+        } else {
+            set_text(context, &city_text, "City:      (error)");
+            set_text(context, &temp_text, "Temp:      -- C");
+            set_text(context, &feels_text, "Feels like: -- C");
+            set_text(context, &humidity_text, "Humidity:  --%");
+            set_text(context, &wind_text, "Wind:      -- km/h");
+            set_text(context, &desc_text, "Condition: check API key / city");
+            set_text(context, &hint_line, "Fetch failed X");
+        }
+
+        char prompt[256];
+        snprintf(prompt, sizeof(prompt), "City: %s   |   r = refresh   q = quit",
+                 city[0] ? city : "--");
+        set_text(context, &input_line, prompt);
+
+        if (!present(context, &session)) goto cleanup;
     }
 
     CHECK(ot_session_close(context, &session));

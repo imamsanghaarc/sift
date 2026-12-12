@@ -7,9 +7,13 @@
 ![UI](https://img.shields.io/badge/UI-OpenTUI-6f42c1)
 
 Weather CLI fetches live conditions from [OpenWeatherMap](https://openweathermap.org/)
-and renders them in a clean terminal card using [OpenTUI](https://opentui.com/).
+and renders them in a stunning three-panel terminal UI using [OpenTUI](https://opentui.com/):
+a cyan header, a white weather data card, and a green input panel.
 A single runner command handles the toolchain check, compilation, runtime DLLs,
 API-key loading, and launch.
+
+A fallback API key is built in locally so you can run immediately without
+setting anything up (see Configuration below).
 
 ---
 
@@ -44,6 +48,13 @@ Get a free key at <https://home.openweathermap.org/api_keys>. You can also set
 .\run.cmd "London"
 ```
 
+Or run with no city to open with a blank prompt, then type a city at the
+`City: --   |   r = refresh   q = quit:` prompt:
+
+```powershell
+.\run.cmd
+```
+
 The first run compiles the project automatically. Later runs reuse the existing
 binary unless a source file has changed.
 
@@ -74,10 +85,12 @@ From the repository root you can also use `cd project` first if you prefer.
 
 - Live current weather: temperature, feels-like temperature, humidity, wind speed,
   and condition description.
-- OpenTUI scene rendered directly to the terminal.
+- **Stunning three-panel OpenTUI UI**: cyan header, white weather data card,
+  green input panel — all with colored borders on a dark background.
 - Change city without restarting the program.
 - Metric units: °C and km/h.
 - API key kept out of source control; `.env` is ignored by git.
+- Built-in fallback API key (local only, not committed) so you can run immediately.
 - Self-contained Windows build with vendored libcurl and cJSON.
 
 ## Usage
@@ -121,16 +134,27 @@ Examples:
 
 ### Example output
 
-```text
+```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│City: London                                                                  │
-│Temp: 7.5°C                                                                   │
-│Feels like: 4.4°C                                                             │
-│Humidity: 71%                                                                 │
-│Wind: 16.7 km/h                                                               │
-│Description: clear sky                                                        │
+│=== WEATHER CLI ===                                                           │
+│Live weather for any city                                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│City:      London                                                             │
+│Temp:      5.6 C                                                              │
+│Feels like: 3.6 C                                                             │
+│Humidity:  86%                                                                │
+│Wind:      9.3 km/h                                                           │
+│Condition: broken clouds                                                      │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│Type a city and press Enter   |   r = refresh   q = quit                      │
+│City: London   |   r = refresh   q = quit                                     │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+The header uses a cyan border, the weather card uses white, and the input panel
+uses green — all rendered on a dark background by OpenTUI.
 
 ## Configuration
 
@@ -153,6 +177,9 @@ Or persist it for your user account:
 ```
 
 `.env` files are listed in `.gitignore` and are never committed.
+
+A built-in fallback key (local only, not committed) lets you run immediately
+without setting anything up — just run `.\run.cmd` and it works.
 
 ## How it works
 

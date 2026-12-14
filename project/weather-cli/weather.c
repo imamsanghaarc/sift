@@ -28,9 +28,15 @@ WeatherData *fetch_weather(const char *city, const char *api_key) {
     char *url = build_url(city, api_key);
     if (!url) return NULL;
 
-    char *json = http_get(url);
+    char *err_msg = NULL;
+    char *json = http_get(url, &err_msg);
     free(url);
-    if (!json) return NULL;
+    if (!json) {
+        fprintf(stderr, "OpenWeatherMap fetch failed: %s\n", err_msg ? err_msg : "unknown");
+        free(err_msg);
+        return NULL;
+    }
+    free(err_msg);
 
     WeatherData *w = parse_weather(json, city);
     free(json);

@@ -21,7 +21,7 @@ static char *build_search_url(const char *city, const char *api_key) {
     q[strlen(city)] = '\0';
 
     snprintf(url, n,
-        "http://dataservice.accuweather.com/locations/v1/cities/search?"
+        "https://dataservice.accuweather.com/locations/v1/cities/search?"
         "apikey=%s&q=%s", api_key, q);
     free(q);
     return url;
@@ -37,7 +37,7 @@ static char *build_conditions_url(const char *location_key, const char *api_key)
     if (!url) return NULL;
 
     snprintf(url, n,
-        "http://dataservice.accuweather.com/currentconditions/v1/%s?"
+        "https://dataservice.accuweather.com/currentconditions/v1/%s?"
         "apikey=%s", location_key, api_key);
     return url;
 }
@@ -132,22 +132,37 @@ WeatherData *fetch_weather_accuweather(const char *city, const char *api_key) {
     char *search_url = build_search_url(city, api_key);
     if (!search_url) return NULL;
 
-    char *search_json = http_get(search_url);
+    char *err_msg = NULL;
+    char *search_json = http_get(search_url, &err_msg);
     free(search_url);
-    if (!search_json) return NULL;
+    if (!search_json) {
+        fprintf(stderr, "AccuWeather search failed: %s\n", err_msg ? err_msg : "unknown");
+        free(err_msg);
+        return NULL;
+    }
+    free(err_msg);
 
     char *location_key = extract_location_key(search_json);
     free(search_json);
-    if (!location_key) return NULL;
+    if (!location_key) {
+        fprintf(stderr, "AccuWeather: city '%s' not found\n", city);
+        return NULL;
+    }
 
     /* Step 2: Get current conditions for the location key */
     char *conditions_url = build_conditions_url(location_key, api_key);
     free(location_key);
     if (!conditions_url) return NULL;
 
-    char *conditions_json = http_get(conditions_url);
+    err_msg = NULL;
+    char *conditions_json = http_get(conditions_url, &err_msg);
     free(conditions_url);
-    if (!conditions_json) return NULL;
+    if (!conditions_json) {
+        fprintf(stderr, "AccuWeather conditions failed: %s\n", err_msg ? err_msg : "unknown");
+        free(err_msg);
+        return NULL;
+    }
+    free(err_msg);
 
     WeatherData *w = parse_accuweather_conditions(conditions_json, city);
     free(conditions_json);

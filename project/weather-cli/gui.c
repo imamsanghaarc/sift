@@ -20,9 +20,9 @@
 /* Custom message for deferred initial fetch */
 #define WM_APP_FETCH_INITIAL (WM_APP + 1)
 
-/* Panel IDs (left = OpenWeatherMap, right = AccuWeather) */
-#define PANEL_LEFT  0   /* OpenWeatherMap - cyan */
-#define PANEL_RIGHT 1   /* AccuWeather - green */
+/* Panel IDs (left = AccuWeather primary, right = OpenWeatherMap fallback) */
+#define PANEL_LEFT  0   /* AccuWeather - primary */
+#define PANEL_RIGHT 1   /* OpenWeatherMap - fallback/comparison */
 
 /* Control IDs within left panel */
 #define IDC_L_CITY    111
@@ -57,7 +57,7 @@ static HWND h_fetch_button = NULL;
 static HWND h_quit_button = NULL;
 static HWND h_status_label = NULL;
 
-/* Left panel (OpenWeatherMap) labels */
+/* Left panel (AccuWeather) labels */
 static HWND h_l_city = NULL;
 static HWND h_l_temp = NULL;
 static HWND h_l_feels = NULL;
@@ -65,7 +65,7 @@ static HWND h_l_humid = NULL;
 static HWND h_l_wind = NULL;
 static HWND h_l_desc = NULL;
 
-/* Right panel (AccuWeather) labels */
+/* Right panel (OpenWeatherMap) labels */
 static HWND h_r_city = NULL;
 static HWND h_r_temp = NULL;
 static HWND h_r_feels = NULL;
@@ -84,7 +84,7 @@ static void do_fetch_city(const char *city);
 static void set_control_font(HWND hwnd);
 static void layout_controls(HWND hwnd);
 static void update_panel(int panel, const WeatherData *w);
-static void show_panel_error(int panel, const char *city);
+static void show_panel_error(int panel, const char *city, const char *reason);
 static void show_blank_state(void);
 
 /* Subclass procedure for the city edit control:
@@ -141,21 +141,21 @@ static void update_panel(int panel, const WeatherData *w) {
 }
 
 /* Show error state in a panel. */
-static void show_panel_error(int panel, const char *city) {
+static void show_panel_error(int panel, const char *city, const char *reason) {
     if (panel == PANEL_LEFT) {
         SetWindowText(h_l_city, city[0] ? city : "(unknown)");
         SetWindowText(h_l_temp, "Temperature: --");
         SetWindowText(h_l_feels, "Feels Like: --");
         SetWindowText(h_l_humid, "Humidity: --");
         SetWindowText(h_l_wind, "Wind: --");
-        SetWindowText(h_l_desc, "Condition: fetch failed");
+        SetWindowText(h_l_desc, reason ? reason : "Condition: fetch failed");
     } else {
         SetWindowText(h_r_city, city[0] ? city : "(unknown)");
         SetWindowText(h_r_temp, "Temperature: --");
         SetWindowText(h_r_feels, "Feels Like: --");
         SetWindowText(h_r_humid, "Humidity: --");
         SetWindowText(h_r_wind, "Wind: --");
-        SetWindowText(h_r_desc, "Condition: fetch failed");
+        SetWindowText(h_r_desc, reason ? reason : "Condition: fetch failed");
     }
 }
 
@@ -199,7 +199,7 @@ static void do_fetch_city(const char *city) {
             free(w);
             accu_ok = 1;
         } else {
-            show_panel_error(PANEL_LEFT, city);
+            show_panel_error(PANEL_LEFT, city, "Condition: AccuWeather failed");
         }
     } else {
         SetWindowText(h_l_city, "AccuWeather: no API key");
@@ -210,53 +210,33 @@ static void do_fetch_city(const char *city) {
         SetWindowText(h_l_desc, "Condition: set ACCUWEATHER_API_KEY");
     }
 
-    /* If AccuWeather failed, fall back to OpenWeatherMap */
-    if (!accu_ok) {
-        if (g_owm_key && g_owm_key[0] != '\0') {
-            WeatherData *w = fetch_weather(city, g_owm_key);
-            if (w) {
-                update_panel(PANEL_LEFT, w);
-                free(w);
-                owm_ok = 1;
-                SetWindowText(h_status_label, "AccuWeather failed; using OpenWeatherMap fallback.");
-            } else {
-                show_panel_error(PANEL_LEFT, city);
-            }
+    /* Always try OpenWeatherMap too (for comparison) */
+    if (g_owm_key && g_owm_key[0] != '\0') {
+        WeatherData *w = fetch_weather(city, g_owm_key);
+        if (w) {
+            update_panel(PANEL_RIGHT, w);
+            free(w);
+            owm_ok = 1;
         } else {
-            SetWindowText(h_l_city, "OpenWeatherMap: no API key");
-            SetWindowText(h_l_temp, "Temperature: --");
-            SetWindowText(h_l_feels, "Feels Like: --");
-            SetWindowText(h_l_humid, "Humidity: --");
-            SetWindowText(h_l_wind, "Wind: --");
-            SetWindowText(h_l_desc, "Condition: set WEATHER_API_KEY");
+            show_panel_error(PANEL_RIGHT, city, "Condition: OpenWeatherMap failed");
         }
     } else {
-        /* AccuWeather succeeded; also try OpenWeatherMap for comparison */
-        if (g_owm_key && g_owm_key[0] != '\0') {
-            WeatherData *w = fetch_weather(city, g_owm_key);
-            if (w) {
-                update_panel(PANEL_RIGHT, w);
-                free(w);
-                owm_ok = 1;
-            } else {
-                show_panel_error(PANEL_RIGHT, city);
-            }
-        } else {
-            SetWindowText(h_r_city, "OpenWeatherMap: no API key");
-            SetWindowText(h_r_temp, "Temperature: --");
-            SetWindowText(h_r_feels, "Feels Like: --");
-            SetWindowText(h_r_humid, "Humidity: --");
-            SetWindowText(h_r_wind, "Wind: --");
-            SetWindowText(h_r_desc, "Condition: set WEATHER_API_KEY");
-        }
+        SetWindowText(h_r_city, "OpenWeatherMap: no API key");
+        SetWindowText(h_r_temp, "Temperature: --");
+        SetWindowText(h_r_feels, "Feels Like: --");
+        SetWindowText(h_r_humid, "Humidity: --");
+        SetWindowText(h_r_wind, "Wind: --");
+        SetWindowText(h_r_desc, "Condition: set WEATHER_API_KEY");
     }
 
-    if (accu_ok) {
+    if (accu_ok && owm_ok) {
+        SetWindowText(h_status_label, "Live data from both providers.");
+    } else if (accu_ok) {
         SetWindowText(h_status_label, "Live data from AccuWeather (primary).");
     } else if (owm_ok) {
         SetWindowText(h_status_label, "Live data from OpenWeatherMap (fallback).");
     } else {
-        SetWindowText(h_status_label, "Both providers failed.");
+        SetWindowText(h_status_label, "Both providers failed. Check API keys.");
     }
 
     EnableWindow(h_fetch_button, TRUE);
@@ -305,11 +285,11 @@ static void layout_controls(HWND hwnd) {
     int panel_h = h - panel_top - 60;
     int panel_w = (w - 3 * margin) / 2;
 
-    /* Left panel (OpenWeatherMap - cyan) */
+    /* Left panel (AccuWeather) */
     HWND h_left_panel = GetDlgItem(hwnd, 200);
     MoveWindow(h_left_panel, margin, panel_top, panel_w, panel_h, TRUE);
 
-    /* Right panel (AccuWeather - green) */
+    /* Right panel (OpenWeatherMap) */
     HWND h_right_panel = GetDlgItem(hwnd, 201);
     MoveWindow(h_right_panel, margin * 2 + panel_w, panel_top, panel_w, panel_h, TRUE);
 
@@ -369,9 +349,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 hwnd, (HMENU)IDC_CITY_LABEL, NULL, NULL);
             set_control_font(h_city_prompt_label);
 
-            /* City edit box */
+            /* City edit box - ES_WANTRETURN ensures Enter key is captured */
             h_city_edit = CreateWindow("EDIT", g_initial_city,
-                WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
+                WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL | ES_WANTRETURN,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_CITY_EDIT, NULL, NULL);
             set_control_font(h_city_edit);
@@ -381,7 +361,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 GWLP_WNDPROC, (LONG_PTR)CityEditSubclassProc);
 
             /* Fetch button */
-            h_fetch_button = CreateWindow("BUTTON", "Fetch Both",
+            h_fetch_button = CreateWindow("BUTTON", "Fetch Weather",
                 WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_FETCH_BUTTON, NULL, NULL);
@@ -394,15 +374,15 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 hwnd, (HMENU)IDC_QUIT_BUTTON, NULL, NULL);
             set_control_font(h_quit_button);
 
-            /* Left panel border (OpenWeatherMap - cyan) */
-            CreateWindow("BUTTON", "OpenWeatherMap",
+            /* Left panel border (AccuWeather) */
+            CreateWindow("BUTTON", "AccuWeather (Primary)",
                 WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
                 0, 0, 0, 0,
                 hwnd, (HMENU)200, NULL, NULL);
             set_control_font(GetDlgItem(hwnd, 200));
 
-            /* Right panel border (AccuWeather - green) */
-            CreateWindow("BUTTON", "AccuWeather",
+            /* Right panel border (OpenWeatherMap) */
+            CreateWindow("BUTTON", "OpenWeatherMap (Fallback)",
                 WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
                 0, 0, 0, 0,
                 hwnd, (HMENU)201, NULL, NULL);

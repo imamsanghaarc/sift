@@ -126,7 +126,7 @@ int tui_run(const char *api_key, const char *initial_city) {
     }
 
     const ot_context_options owner = {
-        RECORD(ot_context_options), .object_capacity = 24, .render_cells_max = 1920,
+        RECORD(ot_context_options), .object_capacity = 24, .render_cells_max = 100000,
     };
     const ot_session_options output = {
         RECORD(ot_session_options), .chunk_size = 4096, .span_capacity = 6, .max_bytes = 32768,
@@ -135,7 +135,7 @@ int tui_run(const char *api_key, const char *initial_city) {
         RECORD(ot_session_renderer_options),
         .width = term_width,
         .height = term_height,
-        .remote = 0, /* OT_SESSION_REMOTE_AUTO: inherit local terminal environment */
+        .remote = 1, /* OT_SESSION_REMOTE_LOCAL: inherit local terminal environment */
     };
 
     CHECK(ot_context_create(&owner, &context));

@@ -8,7 +8,7 @@
 
 /* LOCAL ONLY — do not commit or push this file with a real key.
  * Fallback API key used when WEATHER_API_KEY is not set in the environment. */
-#define WEATHER_API_KEY_FALLBACK "330249296c2cd56302236492da5e8ce7"
+#define WEATHER_API_KEY_FALLBACK "4bdb7240601df5c54d81e0f2d2b48cdc"
 
 int main(int argc, char *argv[]) {
 #ifdef _WIN32

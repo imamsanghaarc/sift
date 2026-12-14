@@ -57,6 +57,9 @@ static void do_fetch_city(const char *city);
 static void set_control_font(HWND hwnd);
 static void layout_controls(HWND hwnd);
 
+/* Custom message for deferred initial fetch (posted after window is shown) */
+#define WM_APP_FETCH_INITIAL (WM_APP + 1)
+
 /* Subclass procedure for the city edit control:
  * intercepts WM_KEYDOWN for VK_RETURN to auto-fetch weather. */
 static LRESULT CALLBACK CityEditSubclassProc(HWND hwnd, UINT msg,
@@ -311,12 +314,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             /* Do initial layout */
             layout_controls(hwnd);
 
-            /* Set initial state */
-            if (g_initial_city[0] != '\0') {
-                do_fetch_city(g_initial_city);
-            } else {
-                show_blank_state();
-            }
+            /* Show blank state - initial fetch is deferred via WM_APP_FETCH_INITIAL
+             * posted from gui_run after the window is visible. */
+            show_blank_state();
 
             SetFocus(h_city_edit);
             return 0;
@@ -324,6 +324,16 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 
         case WM_SIZE: {
             layout_controls(hwnd);
+            return 0;
+        }
+
+        case WM_APP_FETCH_INITIAL: {
+            /* Deferred initial fetch after window is shown */
+            if (g_initial_city[0] != '\0') {
+                do_fetch_city(g_initial_city);
+            } else {
+                show_blank_state();
+            }
             return 0;
         }
 
@@ -393,6 +403,12 @@ int gui_run(const char *api_key, const char *initial_city) {
     if (!hwnd) {
         fprintf(stderr, "Failed to create window.\n");
         return 1;
+    }
+
+    /* Post a deferred fetch message so the initial city is loaded after
+     * the window is visible (avoids blocking WM_CREATE on network I/O). */
+    if (g_initial_city[0] != '\0') {
+        PostMessage(hwnd, WM_APP_FETCH_INITIAL, 0, 0);
     }
 
     /* Message loop. */

@@ -12,10 +12,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     (void)hPrevInstance;
     (void)nCmdShow;
 
-    /* Parse the command line: skip the program name, then skip spaces,
-     * everything after is the optional initial city. */
+    /* lpCmdLine does NOT include the program name. It starts directly with
+     * the arguments. Skip leading spaces, everything after is the city. */
     char *cmd = lpCmdLine;
-    while (*cmd && *cmd != ' ') cmd++;
     while (*cmd == ' ') cmd++;
 
     const char *city = *cmd ? cmd : "";

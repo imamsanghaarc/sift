@@ -8,8 +8,8 @@
       * locates gcc
       * rebuilds weather-cli.exe when sources are newer
       * stages libcurl-x64.dll next to the executable
-      * loads WEATHER_API_KEY from the environment or a .env file
-      * launches the native Windows GUI
+      * loads WEATHER_API_KEY and ACCUWEATHER_API_KEY from environment or .env
+      * launches the native Windows GUI with dual-provider display
 
 .EXAMPLE
     .\run.ps1 "London"
@@ -72,8 +72,8 @@ Options:
   -Help         Show this help
 
 Configuration:
-  WEATHER_API_KEY can be set in the environment or in
-  project\weather-cli\.env (see .env.example).
+  WEATHER_API_KEY    OpenWeatherMap API key (env var or .env)
+  ACCUWEATHER_API_KEY AccuWeather API key (env var or .env)
 
 Examples:
   .\run.cmd "London"
@@ -141,8 +141,8 @@ if ($Clean) {
 }
 
 $sourceFiles = @(
-    'main.c', 'weather.c', 'http.c', 'json.c', 'utils.c', 'gui.c',
-    'weather.h', 'http.h', 'json.h', 'utils.h', 'gui.h',
+    'main.c', 'weather.c', 'http.c', 'json.c', 'utils.c', 'gui.c', 'accuweather.c',
+    'weather.h', 'http.h', 'json.h', 'utils.h', 'gui.h', 'accuweather.h',
     'deps\cjson\cJSON.c', 'deps\cjson\cJSON.h'
 ) | ForEach-Object { Join-Path $projectRoot $_ }
 
@@ -160,14 +160,14 @@ if (-not $Rebuild -and (Test-Path -LiteralPath $exePath)) {
 }
 
 if ($needsBuild) {
-    Write-Step 'Building weather-cli.exe (native Windows GUI)'
+    Write-Step 'Building weather-cli.exe (native Windows GUI, dual-provider)'
     $gccArgs = @(
         '-std=c11', '-O2', '-Wall', '-Wextra',
         '-Ideps\libcurl\include', '-Ideps\cjson',
         'main.c', 'weather.c', 'http.c', 'json.c', 'utils.c', 'gui.c',
-        'deps\cjson\cJSON.c',
+        'accuweather.c', 'deps\cjson\cJSON.c',
         '-Ldeps\libcurl', '-lcurl',
-        '-luser32', '-lgdi32', '-lcomctl32', '-lkernel32',
+        '-luser32', '-lgdi32', '-lcomctl32', '-lkernel32', '-lws2_32',
         '-o', 'weather-cli.exe'
     )
 
@@ -212,9 +212,8 @@ if ($BuildOnly) {
 }
 
 # ---------------------------------------------------------------------------
-# City + API key
+# City + API keys
 # ---------------------------------------------------------------------------
-# City is optional. When omitted, the GUI opens with a blank city field.
 function Read-DotEnvValue {
     param(
         [string]$Path,
@@ -236,32 +235,52 @@ function Read-DotEnvValue {
     return $null
 }
 
-$apiKey = $env:WEATHER_API_KEY
+# Load WEATHER_API_KEY
+$owmKey = $env:WEATHER_API_KEY
+# Load ACCUWEATHER_API_KEY
+$accuKey = $env:ACCUWEATHER_API_KEY
+
 $envCandidates = @(
     (Join-Path $projectRoot '.env'),
     (Join-Path $repoRoot '.env')
 )
 
 foreach ($envFile in $envCandidates) {
-    if (-not [string]::IsNullOrWhiteSpace($apiKey)) { break }
+    if (-not [string]::IsNullOrWhiteSpace($owmKey)) { break }
     if (Test-Path -LiteralPath $envFile) {
-        $apiKey = Read-DotEnvValue -Path $envFile -Name 'WEATHER_API_KEY'
-        if (-not [string]::IsNullOrWhiteSpace($apiKey)) {
+        $v = Read-DotEnvValue -Path $envFile -Name 'WEATHER_API_KEY'
+        if (-not [string]::IsNullOrWhiteSpace($v)) {
+            $owmKey = $v
             Write-Detail "Loaded WEATHER_API_KEY from $envFile"
         }
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($apiKey)) {
+foreach ($envFile in $envCandidates) {
+    if (-not [string]::IsNullOrWhiteSpace($accuKey)) { break }
+    if (Test-Path -LiteralPath $envFile) {
+        $v = Read-DotEnvValue -Path $envFile -Name 'ACCUWEATHER_API_KEY'
+        if (-not [string]::IsNullOrWhiteSpace($v)) {
+            $accuKey = $v
+            Write-Detail "Loaded ACCUWEATHER_API_KEY from $envFile"
+        }
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($owmKey)) {
     Write-Detail "No WEATHER_API_KEY found; the app will use its built-in fallback key."
+}
+if ([string]::IsNullOrWhiteSpace($accuKey)) {
+    Write-Detail "No ACCUWEATHER_API_KEY found; AccuWeather panel will show 'no API key'."
 }
 
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
-# The app reads its key from its own environment, so export whatever was
+# The app reads its keys from its own environment, so export whatever was
 # found in the environment or in .env before launching it.
-$env:WEATHER_API_KEY = $apiKey
+$env:WEATHER_API_KEY = $owmKey
+$env:ACCUWEATHER_API_KEY = $accuKey
 
 Write-Step "Starting Weather GUI for '$City'"
 Push-Location -LiteralPath $projectRoot

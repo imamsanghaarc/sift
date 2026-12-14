@@ -1,38 +1,29 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include "tui.h"
-
-#ifdef _WIN32
 #include <windows.h>
-#endif
+#include <stdlib.h>
+#include "gui.h"
 
 /* LOCAL ONLY — do not commit or push this file with a real key.
  * Fallback API key used when WEATHER_API_KEY is not set in the environment. */
 #define WEATHER_API_KEY_FALLBACK "4bdb7240601df5c54d81e0f2d2b48cdc"
 
-int main(int argc, char *argv[]) {
-#ifdef _WIN32
-    /* Enable ANSI/VT escape code processing so OpenTUI colors and borders
-     * render correctly in Windows Terminal, CMD, and PowerShell. */
-    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (hOut != INVALID_HANDLE_VALUE) {
-        DWORD mode = 0;
-        if (GetConsoleMode(hOut, &mode)) {
-            mode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING;
-            SetConsoleMode(hOut, mode);
-        }
-    }
-#endif
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
+                   LPSTR lpCmdLine, int nCmdShow) {
+    (void)hInstance;
+    (void)hPrevInstance;
+    (void)nCmdShow;
 
-    /* City is optional. When omitted, the TUI opens with a blank prompt so
-     * the user can type a city and press Enter to fetch it. */
-    const char *city = argc >= 2 ? argv[1] : "";
+    /* Parse the command line: skip the program name, then skip spaces,
+     * everything after is the optional initial city. */
+    char *cmd = lpCmdLine;
+    while (*cmd && *cmd != ' ') cmd++;
+    while (*cmd == ' ') cmd++;
+
+    const char *city = *cmd ? cmd : "";
 
     const char *api_key = getenv("WEATHER_API_KEY");
     if (!api_key || api_key[0] == '\0') {
         api_key = WEATHER_API_KEY_FALLBACK;
-        fprintf(stderr, "notice: WEATHER_API_KEY not set; using local fallback\n");
     }
 
-    return tui_run(api_key, city);
+    return gui_run(api_key, city);
 }

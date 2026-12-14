@@ -1,16 +1,15 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds (when needed) and runs the Weather CLI.
+    Builds (when needed) and runs the Weather GUI CLI.
 
 .DESCRIPTION
     One entry point for the project:
       * locates gcc
-      * restores the OpenTUI npm package if it is missing
       * rebuilds weather-cli.exe when sources are newer
-      * stages libcurl-x64.dll and opentui.dll next to the executable
+      * stages libcurl-x64.dll next to the executable
       * loads WEATHER_API_KEY from the environment or a .env file
-      * launches the TUI
+      * launches the native Windows GUI
 
 .EXAMPLE
     .\run.ps1 "London"
@@ -60,7 +59,7 @@ function Stop-Runner {
 
 function Show-Usage {
     @"
-Weather CLI runner
+Weather GUI CLI runner
 
 Usage:
   .\run.cmd "London" [options]
@@ -109,40 +108,15 @@ Write-Detail "Using gcc: $gcc"
 # ---------------------------------------------------------------------------
 # Dependencies
 # ---------------------------------------------------------------------------
-$opentuiDir    = Join-Path $projectRoot 'node_modules\@opentui\core-win32-x64'
-$opentuiHeader = Join-Path $opentuiDir 'opentui.h'
-$opentuiLib    = Join-Path $opentuiDir 'opentui.lib'
-$opentuiDll    = Join-Path $opentuiDir 'opentui.dll'
-
 $curlHeader  = Join-Path $projectRoot 'deps\libcurl\include\curl\curl.h'
 $curlLib     = Join-Path $projectRoot 'deps\libcurl\libcurl.dll.a'
 $curlDll     = Join-Path $projectRoot 'deps\libcurl\libcurl-x64.dll'
 $cjsonSource = Join-Path $projectRoot 'deps\cjson\cJSON.c'
 $cjsonHeader = Join-Path $projectRoot 'deps\cjson\cJSON.h'
 
-if (-not (Test-Path -LiteralPath $opentuiHeader)) {
-    Write-Step 'Restoring the OpenTUI package'
-    $npm = Get-Command npm -ErrorAction SilentlyContinue
-    if (-not $npm) {
-        Stop-Runner 'OpenTUI is missing and npm is not available. Install Node.js, then run: npm install --prefix "project\weather-cli"'
-    }
-
-    Push-Location -LiteralPath $projectRoot
-    try {
-        & npm install --no-audit --no-fund
-        $npmExit = $LASTEXITCODE
-    } finally {
-        Pop-Location
-    }
-    if ($npmExit -ne 0) {
-        Stop-Runner "npm install failed with exit code $npmExit."
-    }
-}
-
 $requiredFiles = @(
     $curlHeader, $curlLib, $curlDll,
-    $cjsonSource, $cjsonHeader,
-    $opentuiHeader, $opentuiLib, $opentuiDll
+    $cjsonSource, $cjsonHeader
 )
 foreach ($file in $requiredFiles) {
     if (-not (Test-Path -LiteralPath $file)) {
@@ -157,8 +131,7 @@ if ($Clean) {
     Write-Step 'Removing build outputs'
     $cleanPaths = @(
         $exePath,
-        (Join-Path $projectRoot 'libcurl-x64.dll'),
-        (Join-Path $projectRoot 'opentui.dll')
+        (Join-Path $projectRoot 'libcurl-x64.dll')
     )
     foreach ($path in $cleanPaths) {
         if (Test-Path -LiteralPath $path) {
@@ -168,9 +141,9 @@ if ($Clean) {
 }
 
 $sourceFiles = @(
-    'main.c', 'weather.c', 'http.c', 'json.c', 'utils.c', 'tui.c',
-    'weather.h', 'http.h', 'json.h', 'utils.h', 'tui.h',
-    'deps\cjson\cJSON.c', 'deps\cjson\cJSON.h', 'package.json'
+    'main.c', 'weather.c', 'http.c', 'json.c', 'utils.c', 'gui.c',
+    'weather.h', 'http.h', 'json.h', 'utils.h', 'gui.h',
+    'deps\cjson\cJSON.c', 'deps\cjson\cJSON.h'
 ) | ForEach-Object { Join-Path $projectRoot $_ }
 
 $needsBuild = $true
@@ -187,14 +160,14 @@ if (-not $Rebuild -and (Test-Path -LiteralPath $exePath)) {
 }
 
 if ($needsBuild) {
-    Write-Step 'Building weather-cli.exe'
+    Write-Step 'Building weather-cli.exe (native Windows GUI)'
     $gccArgs = @(
         '-std=c11', '-O2', '-Wall', '-Wextra',
-        '-Ideps\libcurl\include', '-Ideps\cjson', '-Inode_modules\@opentui\core-win32-x64',
-        'main.c', 'weather.c', 'http.c', 'json.c', 'utils.c', 'tui.c',
+        '-Ideps\libcurl\include', '-Ideps\cjson',
+        'main.c', 'weather.c', 'http.c', 'json.c', 'utils.c', 'gui.c',
         'deps\cjson\cJSON.c',
         '-Ldeps\libcurl', '-lcurl',
-        '-Lnode_modules\@opentui\core-win32-x64', '-l:opentui.lib',
+        '-luser32', '-lgdi32', '-lcomctl32', '-lkernel32',
         '-o', 'weather-cli.exe'
     )
 
@@ -232,7 +205,6 @@ function Copy-RuntimeFile {
 
 Write-Step 'Staging runtime DLLs'
 Copy-RuntimeFile -Source $curlDll -Destination (Join-Path $projectRoot 'libcurl-x64.dll')
-Copy-RuntimeFile -Source $opentuiDll -Destination (Join-Path $projectRoot 'opentui.dll')
 
 if ($BuildOnly) {
     Write-Step 'Build complete'
@@ -242,9 +214,7 @@ if ($BuildOnly) {
 # ---------------------------------------------------------------------------
 # City + API key
 # ---------------------------------------------------------------------------
-# City is optional. When omitted, the TUI opens with a blank prompt so the
-# user can type a city and press Enter to fetch it.
-
+# City is optional. When omitted, the GUI opens with a blank city field.
 function Read-DotEnvValue {
     param(
         [string]$Path,
@@ -293,7 +263,7 @@ if ([string]::IsNullOrWhiteSpace($apiKey)) {
 # found in the environment or in .env before launching it.
 $env:WEATHER_API_KEY = $apiKey
 
-Write-Step "Starting Weather CLI for '$City'"
+Write-Step "Starting Weather GUI for '$City'"
 Push-Location -LiteralPath $projectRoot
 try {
     & $exePath $City

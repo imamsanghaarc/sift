@@ -9,11 +9,6 @@
 #include "http.h"
 #include "json.h"
 
-/* EN_ENTER notification code for edit controls */
-#ifndef EN_ENTER
-#define EN_ENTER 0x0002
-#endif
-
 /* Control IDs */
 #define IDC_CITY_EDIT     101
 #define IDC_FETCH_BUTTON  102
@@ -51,87 +46,35 @@ static HWND h_group_box = NULL;
 static HWND h_fetch_button = NULL;
 static HWND h_quit_button = NULL;
 
-/* Current window size (tracked for responsive layout) */
-static int g_win_width = WIN_WIDTH;
-static int g_win_height = WIN_HEIGHT;
+/* Original edit control procedure (for subclassing) */
+static WNDPROC g_orig_edit_proc = NULL;
 
 /* System font for crisp text rendering */
 static HFONT g_ui_font = NULL;
+
+/* Forward declarations */
+static void do_fetch_city(const char *city);
+static void set_control_font(HWND hwnd);
+static void layout_controls(HWND hwnd);
+
+/* Subclass procedure for the city edit control:
+ * intercepts WM_KEYDOWN for VK_RETURN to auto-fetch weather. */
+static LRESULT CALLBACK CityEditSubclassProc(HWND hwnd, UINT msg,
+                                              WPARAM wParam, LPARAM lParam) {
+    if (msg == WM_KEYDOWN && wParam == VK_RETURN) {
+        char buf[128];
+        GetWindowTextA(hwnd, buf, sizeof(buf));
+        do_fetch_city(buf);
+        return 0; /* consumed - don't beep */
+    }
+    return CallWindowProc(g_orig_edit_proc, hwnd, msg, wParam, lParam);
+}
 
 /* Apply the crisp system font to a control. */
 static void set_control_font(HWND hwnd) {
     if (g_ui_font) {
         SendMessage(hwnd, WM_SETFONT, (WPARAM)g_ui_font, MAKELPARAM(TRUE, 0));
     }
-}
-
-/* Reposition all controls based on current window size.
- * Centers content horizontally and lays out vertically with
- * proper spacing so nothing drifts to the side on resize. */
-static void layout_controls(HWND hwnd) {
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    int w = rc.right - rc.left;
-    int h = rc.bottom - rc.top;
-
-    int margin = 20;
-    int label_h = 22;
-    int edit_h = 26;
-    int btn_h = 26;
-
-    int center_x = w / 2;
-
-    /* Title - centered */
-    int title_w = 240;
-    int title_x = center_x - title_w / 2;
-    MoveWindow(h_title_label, title_x, margin, title_w, 30, TRUE);
-
-    /* City label + edit + buttons row */
-    int row_y = margin + 40;
-    int city_label_w = 60;
-    int city_edit_w = 220;
-    int fetch_btn_w = 120;
-    int quit_btn_w = 80;
-
-    /* Total width of the row */
-    int row_w = city_label_w + 10 + city_edit_w + 10 + fetch_btn_w + 10 + quit_btn_w;
-    int row_x = center_x - row_w / 2;
-
-    MoveWindow(h_city_prompt_label, row_x, row_y, city_label_w, label_h, TRUE);
-    row_x += city_label_w + 10;
-    MoveWindow(h_city_edit, row_x, row_y - 2, city_edit_w, edit_h, TRUE);
-    row_x += city_edit_w + 10;
-    MoveWindow(h_fetch_button, row_x, row_y, fetch_btn_w, btn_h, TRUE);
-    row_x += fetch_btn_w + 10;
-    MoveWindow(h_quit_button, row_x, row_y, quit_btn_w, btn_h, TRUE);
-
-    /* Group box - spans most of width */
-    int group_y = row_y + edit_h + 20;
-    int group_w = w - 2 * margin;
-    MoveWindow(h_group_box, margin, group_y, group_w, 150, TRUE);
-
-    /* Weather labels inside group box */
-    int inner_x = margin + 20;
-    int inner_w = group_w - 40;
-    int ly = group_y + 22;
-    MoveWindow(h_city_label, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
-    MoveWindow(h_temp_label, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
-    MoveWindow(h_feels_label, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
-    MoveWindow(h_humidity_label, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
-    MoveWindow(h_wind_label, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
-    MoveWindow(h_desc_label, inner_x, ly, inner_w, label_h, TRUE);
-
-    /* Status label below group box */
-    int status_y = group_y + 150 + 14;
-    MoveWindow(h_status_label, margin, status_y, inner_w, label_h, TRUE);
-
-    g_win_width = w;
-    g_win_height = h;
 }
 
 /* Update all weather display labels from a WeatherData struct. */
@@ -203,6 +146,71 @@ static void do_fetch_city(const char *city) {
     SetFocus(h_city_edit);
 }
 
+/* Reposition all controls based on current window size.
+ * Centers content horizontally and lays out vertically with
+ * proper spacing so nothing drifts to the side on resize. */
+static void layout_controls(HWND hwnd) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int w = rc.right - rc.left;
+
+    int margin = 20;
+    int label_h = 22;
+    int edit_h = 26;
+    int btn_h = 26;
+
+    int center_x = w / 2;
+
+    /* Title - centered */
+    int title_w = 240;
+    int title_x = center_x - title_w / 2;
+    MoveWindow(h_title_label, title_x, margin, title_w, 30, TRUE);
+
+    /* City label + edit + buttons row */
+    int row_y = margin + 40;
+    int city_label_w = 60;
+    int city_edit_w = 220;
+    int fetch_btn_w = 120;
+    int quit_btn_w = 80;
+
+    /* Total width of the row */
+    int row_w = city_label_w + 10 + city_edit_w + 10 + fetch_btn_w + 10 + quit_btn_w;
+    int row_x = center_x - row_w / 2;
+
+    MoveWindow(h_city_prompt_label, row_x, row_y, city_label_w, label_h, TRUE);
+    row_x += city_label_w + 10;
+    MoveWindow(h_city_edit, row_x, row_y - 2, city_edit_w, edit_h, TRUE);
+    row_x += city_edit_w + 10;
+    MoveWindow(h_fetch_button, row_x, row_y, fetch_btn_w, btn_h, TRUE);
+    row_x += fetch_btn_w + 10;
+    MoveWindow(h_quit_button, row_x, row_y, quit_btn_w, btn_h, TRUE);
+
+    /* Group box - spans most of width */
+    int group_y = row_y + edit_h + 20;
+    int group_w = w - 2 * margin;
+    MoveWindow(h_group_box, margin, group_y, group_w, 150, TRUE);
+
+    /* Weather labels inside group box */
+    int inner_x = margin + 20;
+    int inner_w = group_w - 40;
+    int ly = group_y + 22;
+    MoveWindow(h_city_label, inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + 4;
+    MoveWindow(h_temp_label, inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + 4;
+    MoveWindow(h_feels_label, inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + 4;
+    MoveWindow(h_humidity_label, inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + 4;
+    MoveWindow(h_wind_label, inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + 4;
+    MoveWindow(h_desc_label, inner_x, ly, inner_w, label_h, TRUE);
+
+    /* Status label below group box */
+    int status_y = group_y + 150 + 14;
+    MoveWindow(h_status_label, margin, status_y, inner_w, label_h, TRUE);
+}
+
 /* Window procedure for the main window. */
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
@@ -230,6 +238,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_CITY_EDIT, NULL, NULL);
             set_control_font(h_city_edit);
+
+            /* Subclass the edit control to intercept Enter key */
+            g_orig_edit_proc = (WNDPROC)SetWindowLongPtr(h_city_edit,
+                GWLP_WNDPROC, (LONG_PTR)CityEditSubclassProc);
 
             /* Fetch button */
             h_fetch_button = CreateWindow("BUTTON", "Fetch Weather",
@@ -326,16 +338,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 case IDC_QUIT_BUTTON: {
                     PostQuitMessage(0);
                     return 0;
-                }
-                case IDC_CITY_EDIT: {
-                    /* EN_ENTER notification - auto fetch on Enter key */
-                    if (HIWORD(wParam) == EN_ENTER) {
-                        char buf[128];
-                        GetWindowTextA(h_city_edit, buf, sizeof(buf));
-                        do_fetch_city(buf);
-                        return 0;
-                    }
-                    break;
                 }
             }
             break;

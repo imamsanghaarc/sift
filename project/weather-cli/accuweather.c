@@ -38,7 +38,7 @@ static char *build_conditions_url(const char *location_key, const char *api_key)
 
     snprintf(url, n,
         "https://dataservice.accuweather.com/currentconditions/v1/%s?"
-        "apikey=%s", location_key, api_key);
+        "apikey=%s&details=true", location_key, api_key);
     return url;
 }
 
@@ -69,7 +69,15 @@ static char *extract_location_key(const char *json) {
 
 /* Parse AccuWeather current conditions response into WeatherData.
  * Response is a JSON array like:
- *   [{"WeatherText":"Hazy","Temperature":{"Metric":{"Value":24,"Unit":"C"}},"RelativeHumidity":25,...}]
+ *   [{"WeatherText":"Hazy","Temperature":{"Metric":{"Value":24,"Unit":"C"}},
+ *     "RealFeelTemperature":{"Metric":{"Value":26,"Unit":"C"}},
+ *     "RealFeelTemperatureShade":{"Metric":{"Value":22,"Unit":"C"}},
+ *     "UVIndex":{"Value":1.9},"RelativeHumidity":25,
+ *     "IndoorRelativeHumidity":43,"Wind":{"Speed":{"Metric":{"Value":11}}},
+ *     "WindGust":{"Speed":{"Metric":{"Value":22}}},
+ *     "DewPoint":{"Metric":{"Value":1}},"Pressure":{"Metric":{"Value":1014}},
+ *     "CloudCover":51,"Visibility":{"Metric":{"Value":11}},
+ *     "Ceiling":{"Metric":{"Value":9100}}},...]
  */
 static WeatherData *parse_accuweather_conditions(const char *json, const char *city) {
     void *root_ptr;
@@ -84,6 +92,7 @@ static WeatherData *parse_accuweather_conditions(const char *json, const char *c
             w = calloc(1, sizeof(WeatherData));
             if (w) {
                 strncpy(w->city, city, sizeof(w->city) - 1);
+                w->provider = PROVIDER_ACCUWEATHER;
 
                 /* Weather description */
                 cJSON *text = cJSON_GetObjectItem(item, "WeatherText");
@@ -101,9 +110,40 @@ static WeatherData *parse_accuweather_conditions(const char *json, const char *c
                     }
                 }
 
+                /* RealFeel® temperature */
+                cJSON *real_feel_obj = cJSON_GetObjectItem(item, "RealFeelTemperature");
+                if (real_feel_obj) {
+                    cJSON *metric = cJSON_GetObjectItem(real_feel_obj, "Metric");
+                    if (metric) {
+                        cJSON *val = cJSON_GetObjectItem(metric, "Value");
+                        if (val) w->real_feel = val->valuedouble;
+                    }
+                }
+
+                /* RealFeel Shade™ temperature */
+                cJSON *real_feel_shade_obj = cJSON_GetObjectItem(item, "RealFeelTemperatureShade");
+                if (real_feel_shade_obj) {
+                    cJSON *metric = cJSON_GetObjectItem(real_feel_shade_obj, "Metric");
+                    if (metric) {
+                        cJSON *val = cJSON_GetObjectItem(metric, "Value");
+                        if (val) w->real_feel_shade = val->valuedouble;
+                    }
+                }
+
+                /* UV Index */
+                cJSON *uv_obj = cJSON_GetObjectItem(item, "UVIndex");
+                if (uv_obj) {
+                    cJSON *uv_val = cJSON_GetObjectItem(uv_obj, "Value");
+                    if (uv_val) w->uv_index = uv_val->valuedouble;
+                }
+
                 /* Humidity percent */
                 cJSON *hum = cJSON_GetObjectItem(item, "RelativeHumidity");
                 if (hum) w->humidity = hum->valueint;
+
+                /* Indoor humidity percent */
+                cJSON *indoor_hum = cJSON_GetObjectItem(item, "IndoorRelativeHumidity");
+                if (indoor_hum) w->indoor_humidity = indoor_hum->valueint;
 
                 /* Wind speed in km/h */
                 cJSON *wind_obj = cJSON_GetObjectItem(item, "Wind");
@@ -115,6 +155,63 @@ static WeatherData *parse_accuweather_conditions(const char *json, const char *c
                             cJSON *speed_val = cJSON_GetObjectItem(metric, "Value");
                             if (speed_val) w->wind_speed = speed_val->valuedouble;
                         }
+                    }
+                }
+
+                /* Wind gusts in km/h */
+                cJSON *gust_obj = cJSON_GetObjectItem(item, "WindGust");
+                if (gust_obj) {
+                    cJSON *speed_obj = cJSON_GetObjectItem(gust_obj, "Speed");
+                    if (speed_obj) {
+                        cJSON *metric = cJSON_GetObjectItem(speed_obj, "Metric");
+                        if (metric) {
+                            cJSON *gust_val = cJSON_GetObjectItem(metric, "Value");
+                            if (gust_val) w->wind_gusts = gust_val->valuedouble;
+                        }
+                    }
+                }
+
+                /* Dew point */
+                cJSON *dew_obj = cJSON_GetObjectItem(item, "DewPoint");
+                if (dew_obj) {
+                    cJSON *metric = cJSON_GetObjectItem(dew_obj, "Metric");
+                    if (metric) {
+                        cJSON *dew_val = cJSON_GetObjectItem(metric, "Value");
+                        if (dew_val) w->dew_point = dew_val->valuedouble;
+                    }
+                }
+
+                /* Pressure in mb */
+                cJSON *press_obj = cJSON_GetObjectItem(item, "Pressure");
+                if (press_obj) {
+                    cJSON *metric = cJSON_GetObjectItem(press_obj, "Metric");
+                    if (metric) {
+                        cJSON *press_val = cJSON_GetObjectItem(metric, "Value");
+                        if (press_val) w->pressure = press_val->valuedouble;
+                    }
+                }
+
+                /* Cloud cover percent */
+                cJSON *cloud_obj = cJSON_GetObjectItem(item, "CloudCover");
+                if (cloud_obj) w->cloud_cover = cloud_obj->valueint;
+
+                /* Visibility in km */
+                cJSON *vis_obj = cJSON_GetObjectItem(item, "Visibility");
+                if (vis_obj) {
+                    cJSON *metric = cJSON_GetObjectItem(vis_obj, "Metric");
+                    if (metric) {
+                        cJSON *vis_val = cJSON_GetObjectItem(metric, "Value");
+                        if (vis_val) w->visibility = vis_val->valuedouble;
+                    }
+                }
+
+                /* Cloud ceiling in meters */
+                cJSON *ceil_obj = cJSON_GetObjectItem(item, "Ceiling");
+                if (ceil_obj) {
+                    cJSON *metric = cJSON_GetObjectItem(ceil_obj, "Metric");
+                    if (metric) {
+                        cJSON *ceil_val = cJSON_GetObjectItem(metric, "Value");
+                        if (ceil_val) w->cloud_ceiling = ceil_val->valuedouble;
                     }
                 }
             }

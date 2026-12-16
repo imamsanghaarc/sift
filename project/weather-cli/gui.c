@@ -348,105 +348,105 @@ static void layout_controls(HWND hwnd) {
     int w = rc.right - rc.left;
     int h = rc.bottom - rc.top;
 
-    int margin = 20;
+    int margin = 25;
     int label_h = 22;
     int edit_h = 26;
-    int btn_h = 26;
+    int btn_h = 28;
 
     int center_x = w / 2;
 
-    /* Title - centered */
+    /* Header title - centered at top */
     int title_w = 260;
     int title_x = center_x - title_w / 2;
-    MoveWindow(h_title_label, title_x, margin, title_w, 30, TRUE);
+    MoveWindow(h_title_label, title_x, margin, title_w, 32, TRUE);
 
     /* Clock - centered under title */
     int clock_w = 300;
     int clock_x = center_x - clock_w / 2;
-    MoveWindow(h_time_label, clock_x, margin + 32, clock_w, label_h, TRUE);
+    MoveWindow(h_time_label, clock_x, margin + 40, clock_w, label_h, TRUE);
 
-    /* City input row */
-    int row_y = margin + 70;
+    /* City input row - centered */
+    int row_y = margin + 80;
     int city_label_w = 50;
     int city_edit_w = 200;
     int fetch_btn_w = 120;
     int quit_btn_w = 80;
 
-    int row_w = city_label_w + 10 + city_edit_w + 10 + fetch_btn_w + 10 + quit_btn_w;
+    int row_w = city_label_w + 12 + city_edit_w + 12 + fetch_btn_w + 12 + quit_btn_w;
     int row_x = center_x - row_w / 2;
 
     MoveWindow(h_city_prompt_label, row_x, row_y, city_label_w, label_h, TRUE);
-    row_x += city_label_w + 10;
+    row_x += city_label_w + 12;
     MoveWindow(h_city_edit, row_x, row_y - 2, city_edit_w, edit_h, TRUE);
-    row_x += city_edit_w + 10;
+    row_x += city_edit_w + 12;
     MoveWindow(h_fetch_button, row_x, row_y, fetch_btn_w, btn_h, TRUE);
-    row_x += fetch_btn_w + 10;
+    row_x += fetch_btn_w + 12;
     MoveWindow(h_quit_button, row_x, row_y, quit_btn_w, btn_h, TRUE);
 
-    /* Two panels side by side */
-    int panel_top = row_y + edit_h + 30;
-    int panel_h = h - panel_top - 60;
+    /* Two panels side by side with clear spacing */
+    int panel_top = row_y + edit_h + 40;
+    int panel_h = h - panel_top - 70;
     int panel_w = (w - 3 * margin) / 2;
 
-    /* Left panel (AccuWeather) */
+    /* Left panel (AccuWeather) - cyan border */
     HWND h_left_panel = GetDlgItem(hwnd, 200);
     MoveWindow(h_left_panel, margin, panel_top, panel_w, panel_h, TRUE);
 
-    /* Right panel (OpenWeatherMap) */
+    /* Right panel (OpenWeatherMap) - green border */
     HWND h_right_panel = GetDlgItem(hwnd, 201);
     MoveWindow(h_right_panel, margin * 2 + panel_w, panel_top, panel_w, panel_h, TRUE);
 
-    /* Left panel labels - 14 fields stacked vertically */
-    int inner_x = margin + 20;
-    int inner_w = panel_w - 40;
-    int ly = panel_top + 30;
+    /* Left panel labels - stacked vertically inside the panel */
+    int inner_x = margin + 25;
+    int inner_w = panel_w - 50;
+    int ly = panel_top + 35;
     MoveWindow(h_l_city, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_temp, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_feels, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_realfeel, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_realfeel_shade, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_humid, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_indoor_humid, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_wind, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_wind_gusts, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_dew, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_pressure, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_cloud, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_vis, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_ceiling, inner_x, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_l_desc, inner_x, ly, inner_w, label_h, TRUE);
 
-    /* Right panel labels - 6 fields stacked vertically */
-    int rx = margin * 2 + panel_w + 20;
-    ly = panel_top + 30;
+    /* Right panel labels - stacked vertically inside the panel */
+    int rx = margin * 2 + panel_w + 25;
+    ly = panel_top + 35;
     MoveWindow(h_r_city, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_r_temp, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_r_feels, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_r_humid, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_r_wind, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + 4;
+    ly += label_h + 6;
     MoveWindow(h_r_desc, rx, ly, inner_w, label_h, TRUE);
 
-    /* Status label */
-    int status_y = panel_top + panel_h + 15;
+    /* Status label - below both panels */
+    int status_y = panel_top + panel_h + 20;
     MoveWindow(h_status_label, margin, status_y, w - 2 * margin, label_h, TRUE);
 }
 

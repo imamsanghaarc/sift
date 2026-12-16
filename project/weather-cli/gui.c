@@ -36,12 +36,12 @@
 #define IDC_L_INDOOR_HUMID 117
 #define IDC_L_WIND    118
 #define IDC_L_WIND_GUSTS 119
-#define IDC_L_DEW     119
-#define IDC_L_PRESSURE 120
-#define IDC_L_CLOUD   121
-#define IDC_L_VIS     122
-#define IDC_L_CEIL    123
-#define IDC_L_DESC    124
+#define IDC_L_DEW     120
+#define IDC_L_PRESSURE 121
+#define IDC_L_CLOUD   122
+#define IDC_L_VIS     123
+#define IDC_L_CEIL    124
+#define IDC_L_DESC    125
 
 /* Control IDs within right panel (OpenWeatherMap) */
 #define IDC_R_CITY    131
@@ -51,9 +51,26 @@
 #define IDC_R_WIND    135
 #define IDC_R_DESC    136
 
+/* Color constants (COLORREF) */
+#define COLOR_TITLE       RGB(0, 120, 215)    /* Windows blue */
+#define COLOR_TEMP        RGB(220, 50, 50)    /* Red for temperature */
+#define COLOR_FEELS       RGB(200, 100, 50)   /* Orange for feels like */
+#define COLOR_REALFEEL    RGB(180, 80, 180)   /* Purple for RealFeel */
+#define COLOR_HUMID       RGB(0, 120, 0)      /* Green for humidity */
+#define COLOR_WIND        RGB(0, 100, 200)    /* Blue for wind */
+#define COLOR_PRESSURE    RGB(100, 100, 100)  /* Gray for pressure */
+#define COLOR_DESC        RGB(60, 60, 60)     /* Dark gray for description */
+#define COLOR_ACCENT      RGB(0, 180, 100)    /* Green accent */
+#define COLOR_ACCENT2     RGB(200, 80, 80)    /* Red accent */
+#define COLOR_BG_LIGHT    RGB(240, 240, 240)  /* Light gray panel bg */
+#define COLOR_HEADER_BG   RGB(230, 230, 230)  /* Header background */
+
 /* Window layout constants */
 #define WIN_WIDTH  750
 #define WIN_HEIGHT 650
+
+/* Timer IDs */
+#define TIMER_ID_CLOCK 1
 
 /* Local copy of API keys and initial city */
 static const char *g_owm_key = NULL;
@@ -99,9 +116,6 @@ static WNDPROC g_orig_edit_proc = NULL;
 
 /* System font for crisp text rendering */
 static HFONT g_ui_font = NULL;
-
-/* Timer ID for clock updates */
-#define TIMER_ID_CLOCK 1
 
 /* Forward declarations */
 static void do_fetch_city(const char *city);
@@ -382,7 +396,7 @@ static void layout_controls(HWND hwnd) {
     HWND h_right_panel = GetDlgItem(hwnd, 201);
     MoveWindow(h_right_panel, margin * 2 + panel_w, panel_top, panel_w, panel_h, TRUE);
 
-    /* Left panel labels - 12 fields stacked vertically */
+    /* Left panel labels - 14 fields stacked vertically */
     int inner_x = margin + 20;
     int inner_w = panel_w - 40;
     int ly = panel_top + 30;
@@ -560,31 +574,31 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             h_l_dew = CreateWindow("STATIC", "Dew Point: --",
                 WS_CHILD | WS_VISIBLE,
                 0, 0, 0, 0,
-                hwnd, (HMENU)119, NULL, NULL);
+                hwnd, (HMENU)IDC_L_DEW, NULL, NULL);
             set_control_font(h_l_dew);
 
             h_l_pressure = CreateWindow("STATIC", "Pressure: --",
                 WS_CHILD | WS_VISIBLE,
                 0, 0, 0, 0,
-                hwnd, (HMENU)120, NULL, NULL);
+                hwnd, (HMENU)IDC_L_PRESSURE, NULL, NULL);
             set_control_font(h_l_pressure);
 
             h_l_cloud = CreateWindow("STATIC", "Cloud Cover: --",
                 WS_CHILD | WS_VISIBLE,
                 0, 0, 0, 0,
-                hwnd, (HMENU)121, NULL, NULL);
+                hwnd, (HMENU)IDC_L_CLOUD, NULL, NULL);
             set_control_font(h_l_cloud);
 
             h_l_vis = CreateWindow("STATIC", "Visibility: --",
                 WS_CHILD | WS_VISIBLE,
                 0, 0, 0, 0,
-                hwnd, (HMENU)122, NULL, NULL);
+                hwnd, (HMENU)IDC_L_VIS, NULL, NULL);
             set_control_font(h_l_vis);
 
             h_l_ceiling = CreateWindow("STATIC", "Cloud Ceiling: --",
                 WS_CHILD | WS_VISIBLE,
                 0, 0, 0, 0,
-                hwnd, (HMENU)123, NULL, NULL);
+                hwnd, (HMENU)IDC_L_CEIL, NULL, NULL);
             set_control_font(h_l_ceiling);
 
             h_l_desc = CreateWindow("STATIC", "Condition: --",
@@ -650,11 +664,69 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             return 0;
         }
 
-        case WM_TIMER: {
-            if (wParam == TIMER_ID_CLOCK) {
-                update_clock(hwnd);
+        case WM_CTLCOLORSTATIC: {
+            HDC hdcStatic = (HDC)wParam;
+            HWND hwndStatic = (HWND)lParam;
+
+            /* Set text color based on control type */
+            if (hwndStatic == h_title_label) {
+                SetTextColor(hdcStatic, COLOR_TITLE);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
-            return 0;
+            if (hwndStatic == h_time_label) {
+                SetTextColor(hdcStatic, RGB(80, 80, 80));
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* Temperature values - red */
+            if (hwndStatic == h_l_temp || hwndStatic == h_r_temp) {
+                SetTextColor(hdcStatic, COLOR_TEMP);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* Feels like - orange */
+            if (hwndStatic == h_l_feels || hwndStatic == h_r_feels) {
+                SetTextColor(hdcStatic, COLOR_FEELS);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* RealFeel - purple */
+            if (hwndStatic == h_l_realfeel || hwndStatic == h_l_realfeel_shade) {
+                SetTextColor(hdcStatic, COLOR_REALFEEL);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* Humidity - green */
+            if (hwndStatic == h_l_humid || hwndStatic == h_l_indoor_humid ||
+                hwndStatic == h_r_humid) {
+                SetTextColor(hdcStatic, COLOR_HUMID);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* Wind - blue */
+            if (hwndStatic == h_l_wind || hwndStatic == h_l_wind_gusts ||
+                hwndStatic == h_r_wind) {
+                SetTextColor(hdcStatic, COLOR_WIND);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* Pressure - gray */
+            if (hwndStatic == h_l_pressure) {
+                SetTextColor(hdcStatic, COLOR_PRESSURE);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* Description - dark gray */
+            if (hwndStatic == h_l_desc || hwndStatic == h_r_desc) {
+                SetTextColor(hdcStatic, COLOR_DESC);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            /* Default - black text */
+            SetTextColor(hdcStatic, RGB(0, 0, 0));
+            SetBkMode(hdcStatic, TRANSPARENT);
+            return (INT_PTR)GetStockObject(NULL_BRUSH);
         }
 
         case WM_APP_FETCH_INITIAL: {

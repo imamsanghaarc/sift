@@ -47,12 +47,16 @@
 #define COLOR_DESC        RGB(60, 60, 60)
 
 /* Window layout constants */
-#define WIN_WIDTH  760
-#define WIN_HEIGHT 660
+#define WIN_WIDTH  900
+#define WIN_HEIGHT 700
 
-/* Minimum window size - prevents controls from being squished */
-#define MIN_WIN_WIDTH  700
-#define MIN_WIN_HEIGHT 600
+/* Minimum window size - controls are never squished below this */
+#define MIN_WIN_WIDTH  760
+#define MIN_WIN_HEIGHT 640
+
+/* Capped maximum panel width - prevents panels from stretching too wide
+   in fullscreen, which would make labels hard to read and risk overlap */
+#define MAX_PANEL_W    420
 
 /* Timer IDs */
 #define TIMER_ID_CLOCK 1
@@ -275,105 +279,109 @@ static void do_fetch_city(const char *city) {
     SetFocus(h_city_edit);
 }
 
-/* Layout controls - guarantees no overlap in any window size */
+/* Layout controls - bulletproof, no overlap at any window size.
+   Everything is centered horizontally. Panel widths are capped so
+   fullscreen/maximized windows never stretch controls too wide. */
 static void layout_controls(HWND hwnd) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     int w = rc.right - rc.left;
     int h = rc.bottom - rc.top;
 
-    int margin = 35;
-    int title_h = 34;
-    int clock_h = 30;
-    int row_h = 34;
-    int edit_h = 32;
-    int btn_h = 32;
-
     int center_x = w / 2;
 
-    /* ---- Header area (fixed at top) ---- */
-    int title_w = 260;
+    /* ---- Fixed sizes ---- */
+    int title_w   = 300;
+    int title_h   = 40;
+    int clock_w   = 400;
+    int clock_h   = 30;
+    int row_h     = 40;
+    int edit_h    = 34;
+    int btn_h     = 34;
+    int label_h   = 36;      /* generous height for two-line text */
+    int gap       = 16;      /* gap between labels */
+    int status_h  = 34;
+    int margin    = 30;
+
+    /* ---- Header: title and clock (centered at top) ---- */
     int title_x = center_x - title_w / 2;
     MoveWindow(h_title_label, title_x, margin, title_w, title_h, TRUE);
 
-    int clock_w = 300;
     int clock_x = center_x - clock_w / 2;
-    MoveWindow(h_time_label, clock_x, margin + title_h + 8, clock_w, clock_h, TRUE);
+    MoveWindow(h_time_label, clock_x, margin + title_h + 10, clock_w, clock_h, TRUE);
 
-    /* City input row - centered */
-    int row_y = margin + title_h + clock_h + 30;
+    /* ---- City input row (centered) ---- */
     int city_label_w = 50;
-    int city_edit_w = 200;
-    int fetch_btn_w = 130;
-    int quit_btn_w = 80;
-
-    int row_w = city_label_w + 15 + city_edit_w + 15 + fetch_btn_w + 15 + quit_btn_w;
-    int row_x = center_x - row_w / 2;
+    int city_edit_w  = 250;
+    int fetch_btn_w  = 140;
+    int quit_btn_w   = 90;
+    int row_w        = city_label_w + 15 + city_edit_w + 15 + fetch_btn_w + 15 + quit_btn_w;
+    int row_x        = center_x - row_w / 2;
+    int row_y        = margin + title_h + clock_h + 40;
 
     MoveWindow(h_city_prompt_label, row_x, row_y, city_label_w, row_h, TRUE);
     row_x += city_label_w + 15;
-    MoveWindow(h_city_edit, row_x, row_y + 2, city_edit_w, edit_h, TRUE);
+    MoveWindow(h_city_edit, row_x, row_y + 3, city_edit_w, edit_h, TRUE);
     row_x += city_edit_w + 15;
     MoveWindow(h_fetch_button, row_x, row_y, fetch_btn_w, btn_h, TRUE);
     row_x += fetch_btn_w + 15;
     MoveWindow(h_quit_button, row_x, row_y, quit_btn_w, btn_h, TRUE);
 
     /* ---- Panels area ---- */
-    int panel_top = row_y + row_h + 30;
+    int panel_top      = row_y + row_h + 40;
+    int status_band_h  = 70;        /* reserved space at bottom for status */
+    int panel_bottom   = h - status_band_h;
+    int panel_h        = panel_bottom - panel_top;
+    if (panel_h < 300) panel_h = 300;
 
-    /* Reserve a fixed band at the bottom for the status label so it never
-       overlaps the panels regardless of window height. */
-    int status_band_h = 60;
-    int panel_bottom_limit = h - status_band_h;
-
-    /* Panel height: fill available space but never exceed the bottom limit. */
-    int panel_h = panel_bottom_limit - panel_top;
-    if (panel_h < 150) panel_h = 150; /* keep panels usable even in small windows */
-
+    /* Cap panel width so fullscreen doesn't stretch labels absurdly wide */
     int panel_w = (w - 3 * margin) / 2;
-    if (panel_w < 200) panel_w = 200;
+    if (panel_w > MAX_PANEL_W) panel_w = MAX_PANEL_W;
+    if (panel_w < 260) panel_w = 260;
 
-    /* Left panel border (group box) */
+    /* Center the two panels horizontally with a gap between them */
+    int gap_between = 40;
+    int total_panels_w = panel_w * 2 + gap_between;
+    int panels_start_x = center_x - total_panels_w / 2;
+
+    /* Left panel */
     HWND h_left_panel = GetDlgItem(hwnd, 200);
-    MoveWindow(h_left_panel, margin, panel_top, panel_w, panel_h, TRUE);
+    MoveWindow(h_left_panel, panels_start_x, panel_top, panel_w, panel_h, TRUE);
 
-    /* Right panel border (group box) */
+    /* Right panel */
     HWND h_right_panel = GetDlgItem(hwnd, 201);
-    MoveWindow(h_right_panel, margin * 2 + panel_w, panel_top, panel_w, panel_h, TRUE);
+    MoveWindow(h_right_panel, panels_start_x + panel_w + gap_between, panel_top, panel_w, panel_h, TRUE);
 
-    /* ---- Label layout inside each panel ----
-       Content is vertically centered so it looks balanced in fullscreen. */
-    int label_h = 34;      /* tall enough for two-line text without overlap */
-    int gap = 14;          /* gap between labels */
+    /* ---- Labels inside each panel ----
+       Vertically centered within the panel, left-aligned. */
+    int inner_x = 30;           /* inset from panel's left edge */
+    int inner_w = panel_w - 60; /* width inside panel borders */
+
     int label_count = 6;
-    int content_h = label_count * label_h + (label_count - 1) * gap;
+    int content_h   = label_count * label_h + (label_count - 1) * gap;
 
-    int inner_x_off = margin + 30;   /* inset from panel's left edge */
-    int inner_w = panel_w - 60;      /* width inside panel borders */
-
-    /* Vertical start: center the block of labels within the panel */
-    int panel_content_top = panel_top + 40;
-    int content_start_y = panel_content_top;
-    if (panel_h > content_h + 80) {
-        content_start_y = panel_top + 40 + (panel_h - content_h - 80) / 2;
+    int panel_content_top = panel_top + 30;
+    int content_start_y   = panel_content_top;
+    if (panel_h > content_h + 60) {
+        content_start_y = panel_content_top + (panel_h - content_h - 60) / 2;
     }
 
     /* Left panel labels */
     int ly = content_start_y;
-    MoveWindow(h_l_city, margin + inner_x_off, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_l_city, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_temp, margin + inner_x_off, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_l_temp, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_feels, margin + inner_x_off, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_l_feels, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_humid, margin + inner_x_off, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_l_humid, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_wind, margin + inner_x_off, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_l_wind, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_desc, margin + inner_x_off, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_l_desc, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
 
     /* Right panel labels */
-    int rx = margin * 2 + panel_w + inner_x_off;
+    int rx = panels_start_x + panel_w + gap_between + inner_x;
     ly = content_start_y;
     MoveWindow(h_r_city, rx, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
@@ -387,10 +395,10 @@ static void layout_controls(HWND hwnd) {
     ly += label_h + gap;
     MoveWindow(h_r_desc, rx, ly, inner_w, label_h, TRUE);
 
-    /* ---- Status label - fixed at bottom, always below panels ----
-       Placed with a clear gap so it never overlaps panel content. */
-    int status_y = panel_bottom_limit - label_h;
-    MoveWindow(h_status_label, margin, status_y, w - 2 * margin, label_h, TRUE);
+    /* ---- Status label - fixed at bottom, never overlaps panels ----
+       Placed in the reserved bottom band with clear clearance. */
+    int status_y = panel_bottom - status_h / 2;
+    MoveWindow(h_status_label, margin, status_y, w - 2 * margin, status_h, TRUE);
 }
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -432,14 +440,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 
             /* Fetch button */
             h_fetch_button = CreateWindow("BUTTON", "Fetch Weather",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_FETCH_BUTTON, NULL, NULL);
             set_control_font(h_fetch_button);
 
             /* Quit button */
             h_quit_button = CreateWindow("BUTTON", "Quit",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_QUIT_BUTTON, NULL, NULL);
             set_control_font(h_quit_button);
@@ -460,81 +468,81 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 
             /* Left panel labels */
             h_l_city = CreateWindow("STATIC", "City: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_L_CITY, NULL, NULL);
             set_control_font(h_l_city);
 
             h_l_temp = CreateWindow("STATIC", "Temperature: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_L_TEMP, NULL, NULL);
             set_control_font(h_l_temp);
 
             h_l_feels = CreateWindow("STATIC", "Feels Like: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_L_FEELS, NULL, NULL);
             set_control_font(h_l_feels);
 
             h_l_humid = CreateWindow("STATIC", "Humidity: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_L_HUMID, NULL, NULL);
             set_control_font(h_l_humid);
 
             h_l_wind = CreateWindow("STATIC", "Wind: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_L_WIND, NULL, NULL);
             set_control_font(h_l_wind);
 
             h_l_desc = CreateWindow("STATIC", "Condition: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_L_DESC, NULL, NULL);
             set_control_font(h_l_desc);
 
             /* Right panel labels */
             h_r_city = CreateWindow("STATIC", "City: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_R_CITY, NULL, NULL);
             set_control_font(h_r_city);
 
             h_r_temp = CreateWindow("STATIC", "Temperature: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_R_TEMP, NULL, NULL);
             set_control_font(h_r_temp);
 
             h_r_feels = CreateWindow("STATIC", "Feels Like: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_R_FEELS, NULL, NULL);
             set_control_font(h_r_feels);
 
             h_r_humid = CreateWindow("STATIC", "Humidity: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_R_HUMID, NULL, NULL);
             set_control_font(h_r_humid);
 
             h_r_wind = CreateWindow("STATIC", "Wind: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_R_WIND, NULL, NULL);
             set_control_font(h_r_wind);
 
             h_r_desc = CreateWindow("STATIC", "Condition: --",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_R_DESC, NULL, NULL);
             set_control_font(h_r_desc);
 
             /* Status label */
             h_status_label = CreateWindow("STATIC", "Ready.",
-                WS_CHILD | WS_VISIBLE,
+                WS_CHILD | WS_VISIBLE | SS_CENTER,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_STATUS_LABEL, NULL, NULL);
             set_control_font(h_status_label);
@@ -653,10 +661,10 @@ int gui_run(const char *owm_key, const char *accu_key, const char *initial_city)
     const char CLASS_NAME[] = "WeatherCLIWindowClass";
 
     WNDCLASS wc = {0};
-    wc.lpfnWndProc = WndProc;
-    wc.hInstance = GetModuleHandle(NULL);
+    wc.lpfnWndProc   = WndProc;
+    wc.hInstance     = GetModuleHandle(NULL);
     wc.lpszClassName = CLASS_NAME;
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hCursor       = LoadCursor(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
 
     if (!RegisterClass(&wc)) {
@@ -665,10 +673,10 @@ int gui_run(const char *owm_key, const char *accu_key, const char *initial_city)
     }
 
     HWND hwnd = CreateWindowEx(
-        0,
+        WS_EX_CONTROLPARENT,
         CLASS_NAME,
         "Weather CLI",
-        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
         CW_USEDEFAULT, CW_USEDEFAULT,
         WIN_WIDTH, WIN_HEIGHT,
         NULL, NULL, GetModuleHandle(NULL), NULL

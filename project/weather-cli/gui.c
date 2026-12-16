@@ -22,21 +22,13 @@
 /* Custom message for deferred initial fetch */
 #define WM_APP_FETCH_INITIAL (WM_APP + 1)
 
-/* Control IDs - Left Panel (AccuWeather) */
-#define IDC_L_CITY    111
-#define IDC_L_TEMP    112
-#define IDC_L_FEELS   113
-#define IDC_L_HUMID   114
-#define IDC_L_WIND    115
-#define IDC_L_DESC    116
-
-/* Control IDs - Right Panel (OpenWeatherMap) */
-#define IDC_R_CITY    131
-#define IDC_R_TEMP    132
-#define IDC_R_FEELS   133
-#define IDC_R_HUMID   134
-#define IDC_R_WIND    135
-#define IDC_R_DESC    136
+/* Control IDs - Single panel (AccuWeather only) */
+#define IDC_A_CITY    111
+#define IDC_A_TEMP    112
+#define IDC_A_FEELS   113
+#define IDC_A_HUMID   114
+#define IDC_A_WIND    115
+#define IDC_A_DESC    116
 
 /* Color constants */
 #define COLOR_TITLE       RGB(0, 120, 215)
@@ -47,22 +39,20 @@
 #define COLOR_DESC        RGB(60, 60, 60)
 
 /* Window layout constants */
-#define WIN_WIDTH  900
-#define WIN_HEIGHT 700
+#define WIN_WIDTH  760
+#define WIN_HEIGHT 620
 
-/* Minimum window size - controls are never squished below this */
-#define MIN_WIN_WIDTH  760
-#define MIN_WIN_HEIGHT 640
+/* Minimum window size - controls never squished below this */
+#define MIN_WIN_WIDTH  700
+#define MIN_WIN_HEIGHT 560
 
-/* Capped maximum panel width - prevents panels from stretching too wide
-   in fullscreen, which would make labels hard to read and risk overlap */
-#define MAX_PANEL_W    420
+/* Capped panel width - prevents stretching in fullscreen */
+#define MAX_PANEL_W    460
 
 /* Timer IDs */
 #define TIMER_ID_CLOCK 1
 
 /* Local copy of API keys and initial city */
-static const char *g_owm_key = NULL;
 static const char *g_accu_key = NULL;
 static char g_initial_city[64] = {0};
 
@@ -75,21 +65,13 @@ static HWND h_fetch_button = NULL;
 static HWND h_quit_button = NULL;
 static HWND h_status_label = NULL;
 
-/* Left panel labels */
-static HWND h_l_city = NULL;
-static HWND h_l_temp = NULL;
-static HWND h_l_feels = NULL;
-static HWND h_l_humid = NULL;
-static HWND h_l_wind = NULL;
-static HWND h_l_desc = NULL;
-
-/* Right panel labels */
-static HWND h_r_city = NULL;
-static HWND h_r_temp = NULL;
-static HWND h_r_feels = NULL;
-static HWND h_r_humid = NULL;
-static HWND h_r_wind = NULL;
-static HWND h_r_desc = NULL;
+/* Single panel (AccuWeather) labels */
+static HWND h_a_city = NULL;
+static HWND h_a_temp = NULL;
+static HWND h_a_feels = NULL;
+static HWND h_a_humid = NULL;
+static HWND h_a_wind = NULL;
+static HWND h_a_desc = NULL;
 
 /* Original edit control procedure */
 static WNDPROC g_orig_edit_proc = NULL;
@@ -101,10 +83,8 @@ static HFONT g_ui_font = NULL;
 static void do_fetch_city(const char *city);
 static void set_control_font(HWND hwnd);
 static void layout_controls(HWND hwnd);
-static void update_left_panel(const WeatherData *w);
-static void update_right_panel(const WeatherData *w);
-static void show_left_error(const char *city, const char *reason);
-static void show_right_error(const char *city, const char *reason);
+static void update_accu_panel(const WeatherData *w);
+static void show_accu_error(const char *city, const char *reason);
 static void show_blank_state(void);
 static void update_clock(HWND hwnd);
 
@@ -141,80 +121,46 @@ static void update_clock(HWND hwnd) {
     SetWindowText(h_time_label, buf);
 }
 
-/* Update left panel (AccuWeather) with basic fields */
-static void update_left_panel(const WeatherData *w) {
+/* Update single AccuWeather panel with basic fields */
+static void update_accu_panel(const WeatherData *w) {
     char buf[256];
     snprintf(buf, sizeof(buf), "City: %s", w->city);
-    SetWindowText(h_l_city, buf);
+    SetWindowText(h_a_city, buf);
     snprintf(buf, sizeof(buf), "Temperature: %.1f C", w->temp);
-    SetWindowText(h_l_temp, buf);
+    SetWindowText(h_a_temp, buf);
     snprintf(buf, sizeof(buf), "Feels Like: %.1f C", w->feels_like);
-    SetWindowText(h_l_feels, buf);
+    SetWindowText(h_a_feels, buf);
     snprintf(buf, sizeof(buf), "Humidity: %d%%", w->humidity);
-    SetWindowText(h_l_humid, buf);
+    SetWindowText(h_a_humid, buf);
     snprintf(buf, sizeof(buf), "Wind: %.1f km/h", w->wind_speed);
-    SetWindowText(h_l_wind, buf);
+    SetWindowText(h_a_wind, buf);
     snprintf(buf, sizeof(buf), "Condition: %s", w->description);
-    SetWindowText(h_l_desc, buf);
+    SetWindowText(h_a_desc, buf);
 }
 
-/* Update right panel (OpenWeatherMap) with basic fields */
-static void update_right_panel(const WeatherData *w) {
-    char buf[256];
-    snprintf(buf, sizeof(buf), "City: %s", w->city);
-    SetWindowText(h_r_city, buf);
-    snprintf(buf, sizeof(buf), "Temperature: %.1f C", w->temp);
-    SetWindowText(h_r_temp, buf);
-    snprintf(buf, sizeof(buf), "Feels Like: %.1f C", w->feels_like);
-    SetWindowText(h_r_feels, buf);
-    snprintf(buf, sizeof(buf), "Humidity: %d%%", w->humidity);
-    SetWindowText(h_r_humid, buf);
-    snprintf(buf, sizeof(buf), "Wind: %.1f km/h", w->wind_speed);
-    SetWindowText(h_r_wind, buf);
-    snprintf(buf, sizeof(buf), "Condition: %s", w->description);
-    SetWindowText(h_r_desc, buf);
+/* Show error state in AccuWeather panel */
+static void show_accu_error(const char *city, const char *reason) {
+    SetWindowText(h_a_city, city[0] ? city : "(unknown)");
+    SetWindowText(h_a_temp, "Temperature: --");
+    SetWindowText(h_a_feels, "Feels Like: --");
+    SetWindowText(h_a_humid, "Humidity: --");
+    SetWindowText(h_a_wind, "Wind: --");
+    SetWindowText(h_a_desc, reason ? reason : "Condition: fetch failed");
 }
 
-/* Show error state in left panel */
-static void show_left_error(const char *city, const char *reason) {
-    SetWindowText(h_l_city, city[0] ? city : "(unknown)");
-    SetWindowText(h_l_temp, "Temperature: --");
-    SetWindowText(h_l_feels, "Feels Like: --");
-    SetWindowText(h_l_humid, "Humidity: --");
-    SetWindowText(h_l_wind, "Wind: --");
-    SetWindowText(h_l_desc, reason ? reason : "Condition: fetch failed");
-}
-
-/* Show error state in right panel */
-static void show_right_error(const char *city, const char *reason) {
-    SetWindowText(h_r_city, city[0] ? city : "(unknown)");
-    SetWindowText(h_r_temp, "Temperature: --");
-    SetWindowText(h_r_feels, "Feels Like: --");
-    SetWindowText(h_r_humid, "Humidity: --");
-    SetWindowText(h_r_wind, "Wind: --");
-    SetWindowText(h_r_desc, reason ? reason : "Condition: fetch failed");
-}
-
-/* Show blank state in both panels */
+/* Show blank state in AccuWeather panel */
 static void show_blank_state(void) {
-    SetWindowText(h_l_city, "City: --");
-    SetWindowText(h_l_temp, "Temperature: --");
-    SetWindowText(h_l_feels, "Feels Like: --");
-    SetWindowText(h_l_humid, "Humidity: --");
-    SetWindowText(h_l_wind, "Wind: --");
-    SetWindowText(h_l_desc, "Condition: enter a city and click Fetch");
-
-    SetWindowText(h_r_city, "City: --");
-    SetWindowText(h_r_temp, "Temperature: --");
-    SetWindowText(h_r_feels, "Feels Like: --");
-    SetWindowText(h_r_humid, "Humidity: --");
-    SetWindowText(h_r_wind, "Wind: --");
-    SetWindowText(h_r_desc, "Condition: enter a city and click Fetch");
+    SetWindowText(h_a_city, "City: --");
+    SetWindowText(h_a_temp, "Temperature: --");
+    SetWindowText(h_a_feels, "Feels Like: --");
+    SetWindowText(h_a_humid, "Humidity: --");
+    SetWindowText(h_a_wind, "Wind: --");
+    SetWindowText(h_a_desc, "Condition: enter a city and click Fetch");
 
     SetWindowText(h_status_label, "Ready.");
 }
 
-/* Fetch weather: try AccuWeather first, fall back to OpenWeatherMap */
+/* Fetch weather from AccuWeather (primary only) */
 static void do_fetch_city(const char *city) {
     if (!city || city[0] == '\0') {
         SetWindowText(h_status_label, "Please type a city name.");
@@ -224,55 +170,24 @@ static void do_fetch_city(const char *city) {
     SetWindowText(h_status_label, "Fetching weather...");
     EnableWindow(h_fetch_button, FALSE);
 
-    int accu_ok = 0;
-    int owm_ok = 0;
-
-    /* Try AccuWeather first (primary) */
     if (g_accu_key && g_accu_key[0] != '\0') {
         WeatherData *w = fetch_weather_accuweather(city, g_accu_key);
         if (w) {
-            update_left_panel(w);
+            update_accu_panel(w);
             free(w);
-            accu_ok = 1;
+            SetWindowText(h_status_label, "Live data from AccuWeather.");
         } else {
-            show_left_error(city, "Condition: AccuWeather failed");
+            show_accu_error(city, "Condition: AccuWeather failed");
+            SetWindowText(h_status_label, "AccuWeather failed. Check API key.");
         }
     } else {
-        SetWindowText(h_l_city, "AccuWeather: no API key");
-        SetWindowText(h_l_temp, "Temperature: --");
-        SetWindowText(h_l_feels, "Feels Like: --");
-        SetWindowText(h_l_humid, "Humidity: --");
-        SetWindowText(h_l_wind, "Wind: --");
-        SetWindowText(h_l_desc, "Condition: set ACCUWEATHER_API_KEY");
-    }
-
-    /* Always try OpenWeatherMap too (for comparison) */
-    if (g_owm_key && g_owm_key[0] != '\0') {
-        WeatherData *w = fetch_weather(city, g_owm_key);
-        if (w) {
-            update_right_panel(w);
-            free(w);
-            owm_ok = 1;
-        } else {
-            show_right_error(city, "Condition: OpenWeatherMap failed");
-        }
-    } else {
-        SetWindowText(h_r_city, "OpenWeatherMap: no API key");
-        SetWindowText(h_r_temp, "Temperature: --");
-        SetWindowText(h_r_feels, "Feels Like: --");
-        SetWindowText(h_r_humid, "Humidity: --");
-        SetWindowText(h_r_wind, "Wind: --");
-        SetWindowText(h_r_desc, "Condition: set WEATHER_API_KEY");
-    }
-
-    if (accu_ok && owm_ok) {
-        SetWindowText(h_status_label, "Live data from both providers.");
-    } else if (accu_ok) {
-        SetWindowText(h_status_label, "Live data from AccuWeather (primary).");
-    } else if (owm_ok) {
-        SetWindowText(h_status_label, "Live data from OpenWeatherMap (fallback).");
-    } else {
-        SetWindowText(h_status_label, "Both providers failed. Check API keys.");
+        SetWindowText(h_a_city, "AccuWeather: no API key");
+        SetWindowText(h_a_temp, "Temperature: --");
+        SetWindowText(h_a_feels, "Feels Like: --");
+        SetWindowText(h_a_humid, "Humidity: --");
+        SetWindowText(h_a_wind, "Wind: --");
+        SetWindowText(h_a_desc, "Condition: set ACCUWEATHER_API_KEY");
+        SetWindowText(h_status_label, "No AccuWeather API key configured.");
     }
 
     EnableWindow(h_fetch_button, TRUE);
@@ -280,7 +195,7 @@ static void do_fetch_city(const char *city) {
 }
 
 /* Layout controls - bulletproof, no overlap at any window size.
-   Everything is centered horizontally. Panel widths are capped so
+   Everything is centered horizontally. Panel width is capped so
    fullscreen/maximized windows never stretch controls too wide. */
 static void layout_controls(HWND hwnd) {
     RECT rc;
@@ -327,32 +242,25 @@ static void layout_controls(HWND hwnd) {
     row_x += fetch_btn_w + 15;
     MoveWindow(h_quit_button, row_x, row_y, quit_btn_w, btn_h, TRUE);
 
-    /* ---- Panels area ---- */
+    /* ---- Single panel area ---- */
     int panel_top      = row_y + row_h + 40;
     int status_band_h  = 70;        /* reserved space at bottom for status */
     int panel_bottom   = h - status_band_h;
     int panel_h        = panel_bottom - panel_top;
-    if (panel_h < 300) panel_h = 300;
+    if (panel_h < 260) panel_h = 260;
 
-    /* Cap panel width so fullscreen doesn't stretch labels absurdly wide */
-    int panel_w = (w - 3 * margin) / 2;
+    /* Cap panel width so fullscreen never stretches labels too wide */
+    int panel_w = w - 2 * margin;
     if (panel_w > MAX_PANEL_W) panel_w = MAX_PANEL_W;
     if (panel_w < 260) panel_w = 260;
 
-    /* Center the two panels horizontally with a gap between them */
-    int gap_between = 40;
-    int total_panels_w = panel_w * 2 + gap_between;
-    int panels_start_x = center_x - total_panels_w / 2;
+    /* Center the single panel horizontally */
+    int panel_x = center_x - panel_w / 2;
 
-    /* Left panel */
-    HWND h_left_panel = GetDlgItem(hwnd, 200);
-    MoveWindow(h_left_panel, panels_start_x, panel_top, panel_w, panel_h, TRUE);
+    HWND h_panel = GetDlgItem(hwnd, 200);
+    MoveWindow(h_panel, panel_x, panel_top, panel_w, panel_h, TRUE);
 
-    /* Right panel */
-    HWND h_right_panel = GetDlgItem(hwnd, 201);
-    MoveWindow(h_right_panel, panels_start_x + panel_w + gap_between, panel_top, panel_w, panel_h, TRUE);
-
-    /* ---- Labels inside each panel ----
+    /* ---- Labels inside the panel ----
        Vertically centered within the panel, left-aligned. */
     int inner_x = 30;           /* inset from panel's left edge */
     int inner_w = panel_w - 60; /* width inside panel borders */
@@ -366,36 +274,20 @@ static void layout_controls(HWND hwnd) {
         content_start_y = panel_content_top + (panel_h - content_h - 60) / 2;
     }
 
-    /* Left panel labels */
     int ly = content_start_y;
-    MoveWindow(h_l_city, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_city, panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_temp, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_temp, panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_feels, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_feels, panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_humid, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_humid, panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_wind, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_wind, panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_l_desc, panels_start_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_desc, panel_x + inner_x, ly, inner_w, label_h, TRUE);
 
-    /* Right panel labels */
-    int rx = panels_start_x + panel_w + gap_between + inner_x;
-    ly = content_start_y;
-    MoveWindow(h_r_city, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + gap;
-    MoveWindow(h_r_temp, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + gap;
-    MoveWindow(h_r_feels, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + gap;
-    MoveWindow(h_r_humid, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + gap;
-    MoveWindow(h_r_wind, rx, ly, inner_w, label_h, TRUE);
-    ly += label_h + gap;
-    MoveWindow(h_r_desc, rx, ly, inner_w, label_h, TRUE);
-
-    /* ---- Status label - fixed at bottom, never overlaps panels ----
+    /* ---- Status label - fixed at bottom, never overlaps panel ----
        Placed in the reserved bottom band with clear clearance. */
     int status_y = panel_bottom - status_h / 2;
     MoveWindow(h_status_label, margin, status_y, w - 2 * margin, status_h, TRUE);
@@ -452,93 +344,49 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 hwnd, (HMENU)IDC_QUIT_BUTTON, NULL, NULL);
             set_control_font(h_quit_button);
 
-            /* Left panel border (AccuWeather) */
-            CreateWindow("BUTTON", "AccuWeather (Primary)",
+            /* Single panel border (AccuWeather only) */
+            CreateWindow("BUTTON", "AccuWeather",
                 WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
                 0, 0, 0, 0,
                 hwnd, (HMENU)200, NULL, NULL);
             set_control_font(GetDlgItem(hwnd, 200));
 
-            /* Right panel border (OpenWeatherMap) */
-            CreateWindow("BUTTON", "OpenWeatherMap (Fallback)",
-                WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
-                0, 0, 0, 0,
-                hwnd, (HMENU)201, NULL, NULL);
-            set_control_font(GetDlgItem(hwnd, 201));
-
-            /* Left panel labels */
-            h_l_city = CreateWindow("STATIC", "City: --",
+            /* AccuWeather panel labels - basic fields only */
+            h_a_city = CreateWindow("STATIC", "City: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
-                hwnd, (HMENU)IDC_L_CITY, NULL, NULL);
-            set_control_font(h_l_city);
+                hwnd, (HMENU)IDC_A_CITY, NULL, NULL);
+            set_control_font(h_a_city);
 
-            h_l_temp = CreateWindow("STATIC", "Temperature: --",
+            h_a_temp = CreateWindow("STATIC", "Temperature: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
-                hwnd, (HMENU)IDC_L_TEMP, NULL, NULL);
-            set_control_font(h_l_temp);
+                hwnd, (HMENU)IDC_A_TEMP, NULL, NULL);
+            set_control_font(h_a_temp);
 
-            h_l_feels = CreateWindow("STATIC", "Feels Like: --",
+            h_a_feels = CreateWindow("STATIC", "Feels Like: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
-                hwnd, (HMENU)IDC_L_FEELS, NULL, NULL);
-            set_control_font(h_l_feels);
+                hwnd, (HMENU)IDC_A_FEELS, NULL, NULL);
+            set_control_font(h_a_feels);
 
-            h_l_humid = CreateWindow("STATIC", "Humidity: --",
+            h_a_humid = CreateWindow("STATIC", "Humidity: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
-                hwnd, (HMENU)IDC_L_HUMID, NULL, NULL);
-            set_control_font(h_l_humid);
+                hwnd, (HMENU)IDC_A_HUMID, NULL, NULL);
+            set_control_font(h_a_humid);
 
-            h_l_wind = CreateWindow("STATIC", "Wind: --",
+            h_a_wind = CreateWindow("STATIC", "Wind: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
-                hwnd, (HMENU)IDC_L_WIND, NULL, NULL);
-            set_control_font(h_l_wind);
+                hwnd, (HMENU)IDC_A_WIND, NULL, NULL);
+            set_control_font(h_a_wind);
 
-            h_l_desc = CreateWindow("STATIC", "Condition: --",
+            h_a_desc = CreateWindow("STATIC", "Condition: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
-                hwnd, (HMENU)IDC_L_DESC, NULL, NULL);
-            set_control_font(h_l_desc);
-
-            /* Right panel labels */
-            h_r_city = CreateWindow("STATIC", "City: --",
-                WS_CHILD | WS_VISIBLE | SS_LEFT,
-                0, 0, 0, 0,
-                hwnd, (HMENU)IDC_R_CITY, NULL, NULL);
-            set_control_font(h_r_city);
-
-            h_r_temp = CreateWindow("STATIC", "Temperature: --",
-                WS_CHILD | WS_VISIBLE | SS_LEFT,
-                0, 0, 0, 0,
-                hwnd, (HMENU)IDC_R_TEMP, NULL, NULL);
-            set_control_font(h_r_temp);
-
-            h_r_feels = CreateWindow("STATIC", "Feels Like: --",
-                WS_CHILD | WS_VISIBLE | SS_LEFT,
-                0, 0, 0, 0,
-                hwnd, (HMENU)IDC_R_FEELS, NULL, NULL);
-            set_control_font(h_r_feels);
-
-            h_r_humid = CreateWindow("STATIC", "Humidity: --",
-                WS_CHILD | WS_VISIBLE | SS_LEFT,
-                0, 0, 0, 0,
-                hwnd, (HMENU)IDC_R_HUMID, NULL, NULL);
-            set_control_font(h_r_humid);
-
-            h_r_wind = CreateWindow("STATIC", "Wind: --",
-                WS_CHILD | WS_VISIBLE | SS_LEFT,
-                0, 0, 0, 0,
-                hwnd, (HMENU)IDC_R_WIND, NULL, NULL);
-            set_control_font(h_r_wind);
-
-            h_r_desc = CreateWindow("STATIC", "Condition: --",
-                WS_CHILD | WS_VISIBLE | SS_LEFT,
-                0, 0, 0, 0,
-                hwnd, (HMENU)IDC_R_DESC, NULL, NULL);
-            set_control_font(h_r_desc);
+                hwnd, (HMENU)IDC_A_DESC, NULL, NULL);
+            set_control_font(h_a_desc);
 
             /* Status label */
             h_status_label = CreateWindow("STATIC", "Ready.",
@@ -581,27 +429,27 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
-            if (hwndStatic == h_l_temp || hwndStatic == h_r_temp) {
+            if (hwndStatic == h_a_temp) {
                 SetTextColor(hdcStatic, COLOR_TEMP);
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
-            if (hwndStatic == h_l_feels || hwndStatic == h_r_feels) {
+            if (hwndStatic == h_a_feels) {
                 SetTextColor(hdcStatic, COLOR_FEELS);
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
-            if (hwndStatic == h_l_humid || hwndStatic == h_r_humid) {
+            if (hwndStatic == h_a_humid) {
                 SetTextColor(hdcStatic, COLOR_HUMID);
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
-            if (hwndStatic == h_l_wind || hwndStatic == h_r_wind) {
+            if (hwndStatic == h_a_wind) {
                 SetTextColor(hdcStatic, COLOR_WIND);
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
-            if (hwndStatic == h_l_desc || hwndStatic == h_r_desc) {
+            if (hwndStatic == h_a_desc) {
                 SetTextColor(hdcStatic, COLOR_DESC);
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
@@ -646,7 +494,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 }
 
 int gui_run(const char *owm_key, const char *accu_key, const char *initial_city) {
-    g_owm_key = owm_key;
+    (void)owm_key; /* OpenWeatherMap removed - AccuWeather only */
     g_accu_key = accu_key;
     if (initial_city) {
         strncpy(g_initial_city, initial_city, sizeof(g_initial_city) - 1);

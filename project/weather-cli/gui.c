@@ -675,7 +675,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                     return 0;
                 }
                 case IDC_QUIT_BUTTON: {
-                    PostQuitMessage(0);
+                    DestroyWindow(hwnd);
                     return 0;
                 }
             }

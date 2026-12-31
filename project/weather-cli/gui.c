@@ -22,32 +22,45 @@
 /* Custom message for deferred initial fetch */
 #define WM_APP_FETCH_INITIAL (WM_APP + 1)
 
-/* Control IDs - Single panel (AccuWeather only) */
-#define IDC_A_CITY    111
-#define IDC_A_TEMP    112
-#define IDC_A_FEELS   113
-#define IDC_A_HUMID   114
-#define IDC_A_WIND    115
-#define IDC_A_DESC    116
+/* Control IDs - Single AccuWeather panel */
+#define IDC_A_CITY        111
+#define IDC_A_TEMP        112
+#define IDC_A_FEELS       113
+#define IDC_A_REALFEEL    114
+#define IDC_A_REALFEELSHADE 115
+#define IDC_A_UV          116
+#define IDC_A_WIND        117
+#define IDC_A_WINDGUSTS   118
+#define IDC_A_HUMID       119
+#define IDC_A_INDOORHUMID 120
+#define IDC_A_DEWPOINT    121
+#define IDC_A_PRESSURE    122
+#define IDC_A_CLOUDCOVER  123
+#define IDC_A_VISIBILITY  124
+#define IDC_A_CLOUDCEILING 125
+#define IDC_A_DESC        126
 
 /* Color constants */
 #define COLOR_TITLE       RGB(0, 120, 215)
 #define COLOR_TEMP        RGB(220, 50, 50)
 #define COLOR_FEELS       RGB(200, 100, 50)
-#define COLOR_HUMID       RGB(0, 120, 0)
+#define COLOR_REALFEEL    RGB(150, 50, 200)
+#define COLOR_REALFEELSHADE RGB(120, 60, 180)
+#define COLOR_UV          RGB(200, 100, 0)
 #define COLOR_WIND        RGB(0, 100, 200)
+#define COLOR_HUMID       RGB(0, 120, 0)
 #define COLOR_DESC        RGB(60, 60, 60)
 
 /* Window layout constants */
 #define WIN_WIDTH  760
-#define WIN_HEIGHT 620
+#define WIN_HEIGHT 1150
 
-/* Minimum window size - controls never squished below this */
+/* Minimum window size - enforced so labels never get squished or overlap */
 #define MIN_WIN_WIDTH  700
-#define MIN_WIN_HEIGHT 560
+#define MIN_WIN_HEIGHT 1050
 
 /* Capped panel width - prevents stretching in fullscreen */
-#define MAX_PANEL_W    460
+#define MAX_PANEL_W    520
 
 /* Timer IDs */
 #define TIMER_ID_CLOCK 1
@@ -65,12 +78,22 @@ static HWND h_fetch_button = NULL;
 static HWND h_quit_button = NULL;
 static HWND h_status_label = NULL;
 
-/* Single panel (AccuWeather) labels */
+/* Single AccuWeather panel labels */
 static HWND h_a_city = NULL;
 static HWND h_a_temp = NULL;
 static HWND h_a_feels = NULL;
-static HWND h_a_humid = NULL;
+static HWND h_a_realfeel = NULL;
+static HWND h_a_realfeelshade = NULL;
+static HWND h_a_uv = NULL;
 static HWND h_a_wind = NULL;
+static HWND h_a_windgusts = NULL;
+static HWND h_a_humid = NULL;
+static HWND h_a_indoorhumid = NULL;
+static HWND h_a_dewpoint = NULL;
+static HWND h_a_pressure = NULL;
+static HWND h_a_cloudcover = NULL;
+static HWND h_a_visibility = NULL;
+static HWND h_a_cloudceiling = NULL;
 static HWND h_a_desc = NULL;
 
 /* Original edit control procedure */
@@ -121,19 +144,55 @@ static void update_clock(HWND hwnd) {
     SetWindowText(h_time_label, buf);
 }
 
-/* Update single AccuWeather panel with basic fields */
+/* Update single AccuWeather panel with all fields */
 static void update_accu_panel(const WeatherData *w) {
     char buf[256];
+
     snprintf(buf, sizeof(buf), "City: %s", w->city);
     SetWindowText(h_a_city, buf);
+
     snprintf(buf, sizeof(buf), "Temperature: %.1f C", w->temp);
     SetWindowText(h_a_temp, buf);
+
     snprintf(buf, sizeof(buf), "Feels Like: %.1f C", w->feels_like);
     SetWindowText(h_a_feels, buf);
-    snprintf(buf, sizeof(buf), "Humidity: %d%%", w->humidity);
-    SetWindowText(h_a_humid, buf);
+
+    snprintf(buf, sizeof(buf), "RealFeel®: %.1f C", w->real_feel);
+    SetWindowText(h_a_realfeel, buf);
+
+    snprintf(buf, sizeof(buf), "RealFeel Shade™: %.1f C", w->real_feel_shade);
+    SetWindowText(h_a_realfeelshade, buf);
+
+    snprintf(buf, sizeof(buf), "Max UV Index: %.1f", w->uv_index);
+    SetWindowText(h_a_uv, buf);
+
     snprintf(buf, sizeof(buf), "Wind: %.1f km/h", w->wind_speed);
     SetWindowText(h_a_wind, buf);
+
+    snprintf(buf, sizeof(buf), "Wind Gusts: %.1f km/h", w->wind_gusts);
+    SetWindowText(h_a_windgusts, buf);
+
+    snprintf(buf, sizeof(buf), "Humidity: %d%%", w->humidity);
+    SetWindowText(h_a_humid, buf);
+
+    snprintf(buf, sizeof(buf), "Indoor Humidity: %d%%", w->indoor_humidity);
+    SetWindowText(h_a_indoorhumid, buf);
+
+    snprintf(buf, sizeof(buf), "Dew Point: %.1f C", w->dew_point);
+    SetWindowText(h_a_dewpoint, buf);
+
+    snprintf(buf, sizeof(buf), "Pressure: ↑ %.0f mb", w->pressure);
+    SetWindowText(h_a_pressure, buf);
+
+    snprintf(buf, sizeof(buf), "Cloud Cover: %d%%", w->cloud_cover);
+    SetWindowText(h_a_cloudcover, buf);
+
+    snprintf(buf, sizeof(buf), "Visibility: %.1f km", w->visibility);
+    SetWindowText(h_a_visibility, buf);
+
+    snprintf(buf, sizeof(buf), "Cloud Ceiling: %.0f m", w->cloud_ceiling);
+    SetWindowText(h_a_cloudceiling, buf);
+
     snprintf(buf, sizeof(buf), "Condition: %s", w->description);
     SetWindowText(h_a_desc, buf);
 }
@@ -143,8 +202,18 @@ static void show_accu_error(const char *city, const char *reason) {
     SetWindowText(h_a_city, city[0] ? city : "(unknown)");
     SetWindowText(h_a_temp, "Temperature: --");
     SetWindowText(h_a_feels, "Feels Like: --");
-    SetWindowText(h_a_humid, "Humidity: --");
+    SetWindowText(h_a_realfeel, "RealFeel®: --");
+    SetWindowText(h_a_realfeelshade, "RealFeel Shade™: --");
+    SetWindowText(h_a_uv, "Max UV Index: --");
     SetWindowText(h_a_wind, "Wind: --");
+    SetWindowText(h_a_windgusts, "Wind Gusts: --");
+    SetWindowText(h_a_humid, "Humidity: --");
+    SetWindowText(h_a_indoorhumid, "Indoor Humidity: --");
+    SetWindowText(h_a_dewpoint, "Dew Point: --");
+    SetWindowText(h_a_pressure, "Pressure: --");
+    SetWindowText(h_a_cloudcover, "Cloud Cover: --");
+    SetWindowText(h_a_visibility, "Visibility: --");
+    SetWindowText(h_a_cloudceiling, "Cloud Ceiling: --");
     SetWindowText(h_a_desc, reason ? reason : "Condition: fetch failed");
 }
 
@@ -153,8 +222,18 @@ static void show_blank_state(void) {
     SetWindowText(h_a_city, "City: --");
     SetWindowText(h_a_temp, "Temperature: --");
     SetWindowText(h_a_feels, "Feels Like: --");
-    SetWindowText(h_a_humid, "Humidity: --");
+    SetWindowText(h_a_realfeel, "RealFeel®: --");
+    SetWindowText(h_a_realfeelshade, "RealFeel Shade™: --");
+    SetWindowText(h_a_uv, "Max UV Index: --");
     SetWindowText(h_a_wind, "Wind: --");
+    SetWindowText(h_a_windgusts, "Wind Gusts: --");
+    SetWindowText(h_a_humid, "Humidity: --");
+    SetWindowText(h_a_indoorhumid, "Indoor Humidity: --");
+    SetWindowText(h_a_dewpoint, "Dew Point: --");
+    SetWindowText(h_a_pressure, "Pressure: --");
+    SetWindowText(h_a_cloudcover, "Cloud Cover: --");
+    SetWindowText(h_a_visibility, "Visibility: --");
+    SetWindowText(h_a_cloudceiling, "Cloud Ceiling: --");
     SetWindowText(h_a_desc, "Condition: enter a city and click Fetch");
 
     SetWindowText(h_status_label, "Ready.");
@@ -184,8 +263,18 @@ static void do_fetch_city(const char *city) {
         SetWindowText(h_a_city, "AccuWeather: no API key");
         SetWindowText(h_a_temp, "Temperature: --");
         SetWindowText(h_a_feels, "Feels Like: --");
-        SetWindowText(h_a_humid, "Humidity: --");
+        SetWindowText(h_a_realfeel, "RealFeel®: --");
+        SetWindowText(h_a_realfeelshade, "RealFeel Shade™: --");
+        SetWindowText(h_a_uv, "Max UV Index: --");
         SetWindowText(h_a_wind, "Wind: --");
+        SetWindowText(h_a_windgusts, "Wind Gusts: --");
+        SetWindowText(h_a_humid, "Humidity: --");
+        SetWindowText(h_a_indoorhumid, "Indoor Humidity: --");
+        SetWindowText(h_a_dewpoint, "Dew Point: --");
+        SetWindowText(h_a_pressure, "Pressure: --");
+        SetWindowText(h_a_cloudcover, "Cloud Cover: --");
+        SetWindowText(h_a_visibility, "Visibility: --");
+        SetWindowText(h_a_cloudceiling, "Cloud Ceiling: --");
         SetWindowText(h_a_desc, "Condition: set ACCUWEATHER_API_KEY");
         SetWindowText(h_status_label, "No AccuWeather API key configured.");
     }
@@ -196,7 +285,9 @@ static void do_fetch_city(const char *city) {
 
 /* Layout controls - bulletproof, no overlap at any window size.
    Everything is centered horizontally. Panel width is capped so
-   fullscreen/maximized windows never stretch controls too wide. */
+   fullscreen/maximized windows never stretch labels too wide.
+   Each label has generous height (40px) and gap (20px) so two-line
+   text never overlaps the label below it. */
 static void layout_controls(HWND hwnd) {
     RECT rc;
     GetClientRect(hwnd, &rc);
@@ -213,9 +304,9 @@ static void layout_controls(HWND hwnd) {
     int row_h     = 40;
     int edit_h    = 34;
     int btn_h     = 34;
-    int label_h   = 36;      /* generous height for two-line text */
-    int gap       = 16;      /* gap between labels */
-    int status_h  = 34;
+    int label_h   = 40;      /* generous height for two-line text */
+    int gap       = 20;      /* gap between labels */
+    int status_h  = 40;
     int margin    = 30;
 
     /* ---- Header: title and clock (centered at top) ---- */
@@ -244,15 +335,15 @@ static void layout_controls(HWND hwnd) {
 
     /* ---- Single panel area ---- */
     int panel_top      = row_y + row_h + 40;
-    int status_band_h  = 70;        /* reserved space at bottom for status */
+    int status_band_h  = 80;        /* reserved space at bottom for status */
     int panel_bottom   = h - status_band_h;
     int panel_h        = panel_bottom - panel_top;
-    if (panel_h < 260) panel_h = 260;
+    if (panel_h < 900) panel_h = 900;
 
-    /* Cap panel width so fullscreen never stretches labels too wide */
+    /* Cap panel width so fullscreen never stretches labels absurdly wide */
     int panel_w = w - 2 * margin;
     if (panel_w > MAX_PANEL_W) panel_w = MAX_PANEL_W;
-    if (panel_w < 260) panel_w = 260;
+    if (panel_w < 300) panel_w = 300;
 
     /* Center the single panel horizontally */
     int panel_x = center_x - panel_w / 2;
@@ -261,11 +352,12 @@ static void layout_controls(HWND hwnd) {
     MoveWindow(h_panel, panel_x, panel_top, panel_w, panel_h, TRUE);
 
     /* ---- Labels inside the panel ----
-       Vertically centered within the panel, left-aligned. */
+       Vertically centered within the panel, left-aligned.
+       16 labels with 40px height + 20px gap each. */
     int inner_x = 30;           /* inset from panel's left edge */
     int inner_w = panel_w - 60; /* width inside panel borders */
 
-    int label_count = 6;
+    int label_count = 16;
     int content_h   = label_count * label_h + (label_count - 1) * gap;
 
     int panel_content_top = panel_top + 30;
@@ -275,17 +367,37 @@ static void layout_controls(HWND hwnd) {
     }
 
     int ly = content_start_y;
-    MoveWindow(h_a_city, panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_city,            panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_a_temp, panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_temp,            panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_a_feels, panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_feels,           panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_a_humid, panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_realfeel,        panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_a_wind, panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_realfeelshade,   panel_x + inner_x, ly, inner_w, label_h, TRUE);
     ly += label_h + gap;
-    MoveWindow(h_a_desc, panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    MoveWindow(h_a_uv,              panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_wind,            panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_windgusts,       panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_humid,           panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_indoorhumid,     panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_dewpoint,        panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_pressure,        panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_cloudcover,      panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_visibility,      panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_cloudceiling,    panel_x + inner_x, ly, inner_w, label_h, TRUE);
+    ly += label_h + gap;
+    MoveWindow(h_a_desc,            panel_x + inner_x, ly, inner_w, label_h, TRUE);
 
     /* ---- Status label - fixed at bottom, never overlaps panel ----
        Placed in the reserved bottom band with clear clearance. */
@@ -351,7 +463,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 hwnd, (HMENU)200, NULL, NULL);
             set_control_font(GetDlgItem(hwnd, 200));
 
-            /* AccuWeather panel labels - basic fields only */
+            /* AccuWeather panel labels - all fields with names */
             h_a_city = CreateWindow("STATIC", "City: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
@@ -370,17 +482,77 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 hwnd, (HMENU)IDC_A_FEELS, NULL, NULL);
             set_control_font(h_a_feels);
 
-            h_a_humid = CreateWindow("STATIC", "Humidity: --",
+            h_a_realfeel = CreateWindow("STATIC", "RealFeel®: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
-                hwnd, (HMENU)IDC_A_HUMID, NULL, NULL);
-            set_control_font(h_a_humid);
+                hwnd, (HMENU)IDC_A_REALFEEL, NULL, NULL);
+            set_control_font(h_a_realfeel);
+
+            h_a_realfeelshade = CreateWindow("STATIC", "RealFeel Shade™: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_REALFEELSHADE, NULL, NULL);
+            set_control_font(h_a_realfeelshade);
+
+            h_a_uv = CreateWindow("STATIC", "Max UV Index: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_UV, NULL, NULL);
+            set_control_font(h_a_uv);
 
             h_a_wind = CreateWindow("STATIC", "Wind: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 0, 0,
                 hwnd, (HMENU)IDC_A_WIND, NULL, NULL);
             set_control_font(h_a_wind);
+
+            h_a_windgusts = CreateWindow("STATIC", "Wind Gusts: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_WINDGUSTS, NULL, NULL);
+            set_control_font(h_a_windgusts);
+
+            h_a_humid = CreateWindow("STATIC", "Humidity: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_HUMID, NULL, NULL);
+            set_control_font(h_a_humid);
+
+            h_a_indoorhumid = CreateWindow("STATIC", "Indoor Humidity: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_INDOORHUMID, NULL, NULL);
+            set_control_font(h_a_indoorhumid);
+
+            h_a_dewpoint = CreateWindow("STATIC", "Dew Point: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_DEWPOINT, NULL, NULL);
+            set_control_font(h_a_dewpoint);
+
+            h_a_pressure = CreateWindow("STATIC", "Pressure: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_PRESSURE, NULL, NULL);
+            set_control_font(h_a_pressure);
+
+            h_a_cloudcover = CreateWindow("STATIC", "Cloud Cover: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_CLOUDCOVER, NULL, NULL);
+            set_control_font(h_a_cloudcover);
+
+            h_a_visibility = CreateWindow("STATIC", "Visibility: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_VISIBILITY, NULL, NULL);
+            set_control_font(h_a_visibility);
+
+            h_a_cloudceiling = CreateWindow("STATIC", "Cloud Ceiling: --",
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 0, 0,
+                hwnd, (HMENU)IDC_A_CLOUDCEILING, NULL, NULL);
+            set_control_font(h_a_cloudceiling);
 
             h_a_desc = CreateWindow("STATIC", "Condition: --",
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
@@ -439,13 +611,63 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
-            if (hwndStatic == h_a_humid) {
-                SetTextColor(hdcStatic, COLOR_HUMID);
+            if (hwndStatic == h_a_realfeel) {
+                SetTextColor(hdcStatic, COLOR_REALFEEL);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_realfeelshade) {
+                SetTextColor(hdcStatic, COLOR_REALFEELSHADE);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_uv) {
+                SetTextColor(hdcStatic, COLOR_UV);
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
             if (hwndStatic == h_a_wind) {
                 SetTextColor(hdcStatic, COLOR_WIND);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_windgusts) {
+                SetTextColor(hdcStatic, COLOR_WIND);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_humid) {
+                SetTextColor(hdcStatic, COLOR_HUMID);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_indoorhumid) {
+                SetTextColor(hdcStatic, COLOR_HUMID);
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_dewpoint) {
+                SetTextColor(hdcStatic, RGB(100, 100, 100));
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_pressure) {
+                SetTextColor(hdcStatic, RGB(100, 100, 100));
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_cloudcover) {
+                SetTextColor(hdcStatic, RGB(100, 100, 100));
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_visibility) {
+                SetTextColor(hdcStatic, RGB(100, 100, 100));
+                SetBkMode(hdcStatic, TRANSPARENT);
+                return (INT_PTR)GetStockObject(NULL_BRUSH);
+            }
+            if (hwndStatic == h_a_cloudceiling) {
+                SetTextColor(hdcStatic, RGB(100, 100, 100));
                 SetBkMode(hdcStatic, TRANSPARENT);
                 return (INT_PTR)GetStockObject(NULL_BRUSH);
             }
@@ -523,7 +745,7 @@ int gui_run(const char *owm_key, const char *accu_key, const char *initial_city)
     HWND hwnd = CreateWindowEx(
         WS_EX_CONTROLPARENT,
         CLASS_NAME,
-        "Weather CLI",
+        "Weather CLI - AccuWeather",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
         CW_USEDEFAULT, CW_USEDEFAULT,
         WIN_WIDTH, WIN_HEIGHT,

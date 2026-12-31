@@ -1,10 +1,11 @@
-# Weather CLI
+# Sift
 
 **A native Windows GUI weather client for Windows, written in C11.**
 
 ![Language](https://img.shields.io/badge/language-C11-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 ![UI](https://img.shields.io/badge/UI-Win32%20API-blue)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/imamsanghaarc/sift?utm_source=readme&utm_medium=badge)
 
 Weather CLI fetches live conditions from [OpenWeatherMap](https://openweathermap.org/)
 and renders them in a clean native Windows window using the **Win32 API** — no
